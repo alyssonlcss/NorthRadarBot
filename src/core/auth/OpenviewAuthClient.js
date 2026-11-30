@@ -325,10 +325,10 @@ class OpenviewAuthClient {
 
       if ((payload.exp * 1000) <= (Date.now() + 120000)) return false;
 
-      const expectedAud = (process.env.OPENVIEW_JWT_AUD || '').trim();
-      const expectedIss = (process.env.OPENVIEW_JWT_ISS || '').trim();
+      const expectedAud = (process.env.AUTH_TOKEN_AUD || process.env.OPENVIEW_JWT_AUD || '').trim();
+      const expectedIss = (process.env.AUTH_TOKEN_ISS || process.env.OPENVIEW_JWT_ISS || '').trim();
       if (!expectedAud && !expectedIss) {
-        throw new Error('Variáveis obrigatórias ausentes no .env: OPENVIEW_JWT_AUD e/ou OPENVIEW_JWT_ISS.');
+        throw new Error('Variáveis obrigatórias ausentes no .env: AUTH_TOKEN_AUD e/ou AUTH_TOKEN_ISS.');
       }
 
       const isExpectedJwt =

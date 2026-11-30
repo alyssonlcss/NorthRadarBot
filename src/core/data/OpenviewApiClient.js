@@ -26,13 +26,13 @@ class OpenviewApiClient {
   constructor(authClient, configStore) {
     this._auth = authClient;
     this._store = configStore;
-    const rawUrl = (process.env.OPENVIEW_API_URL || process.env.OPENVIEW_DOMAIN_API || '').trim();
+    const rawUrl = (process.env.OPENVIEW_DOMAIN_API || process.env.OPENVIEW_API_URL || '').trim();
     this._baseUrl = rawUrl ? rawUrl.replace(/\/$/, '') : '';
   }
 
   _requireBaseUrl() {
     if (!this._baseUrl) {
-      throw new Error('Variável obrigatória ausente no .env: OPENVIEW_API_URL (ou OPENVIEW_DOMAIN_API).');
+      throw new Error('Variável obrigatória ausente no .env: OPENVIEW_DOMAIN_API (ou OPENVIEW_API_URL).');
     }
     return this._baseUrl;
   }

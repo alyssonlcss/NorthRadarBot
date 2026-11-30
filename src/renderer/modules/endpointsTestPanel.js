@@ -230,9 +230,10 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       if (urlEl && res.endpoint) urlEl.textContent = res.endpoint;
       if (statusEl) {
         statusEl.className = `endpoint-status-pill ${res.ok ? 'ok' : 'err'}`;
-        statusEl.textContent = `${res.ok ? '✅ OK' : '❌ ERRO'} (${res.elapsedMs}ms)`;
+        const codeLabel = res.statusCode > 0 ? `${res.statusCode} ${res.statusText || ''}`.trim() : (res.statusText || (res.ok ? 'OK' : 'ERRO'));
+        statusEl.textContent = `${res.ok ? '✅' : '❌'} ${codeLabel} (${res.elapsedMs}ms)`;
       }
-      if (metaEl) metaEl.textContent = res.summary || (res.ok ? 'Requisição concluída.' : 'Falha na requisição.');
+      if (metaEl) metaEl.textContent = res.summary || (res.ok ? 'Requisição concluída.' : (res.error || 'Falha na requisição.'));
       renderEndpointOutput(sourceKey);
     } catch (err) {
       if (statusEl) {

@@ -5,6 +5,7 @@ const fs = require('fs');
 
 const ConfigStore = require('../core/storage/ConfigStore');
 const OpenviewAuthClient = require('../core/auth/OpenviewAuthClient');
+const EquipesBrCeAuthClient = require('../core/auth/EquipesBrCeAuthClient');
 const OpenviewApiClient = require('../core/data/OpenviewApiClient');
 const SpotfireScraper = require('../core/data/SpotfireScraper');
 const EquipesBrCeClient = require('../core/data/EquipesBrCeClient');
@@ -17,6 +18,7 @@ let mainWindow = null;
 let tray = null;
 let configStore = null;
 let authClient = null;
+let equipesBrCeAuthClient = null;
 let openviewClient = null;
 let spotfireScraper = null;
 let equipesBrCeClient = null;
@@ -48,9 +50,10 @@ if (!gotTheLock) {
 function initServices() {
   configStore = new ConfigStore();
   authClient = new OpenviewAuthClient(configStore);
+  equipesBrCeAuthClient = new EquipesBrCeAuthClient(configStore);
   openviewClient = new OpenviewApiClient(authClient, configStore);
   spotfireScraper = new SpotfireScraper();
-  equipesBrCeClient = new EquipesBrCeClient(authClient);
+  equipesBrCeClient = new EquipesBrCeClient(equipesBrCeAuthClient);
   routingResolver = new RoutingResolver(configStore);
   rulesEngine = new RulesEngine(routingResolver, configStore);
   whatsappClient = new WhatsAppClient();
@@ -270,13 +273,71 @@ ipcMain.handle('clear-logs', () => {
   return false;
 });
 
+async function probeJsonRequest(url, token) {
+  const headers = { Accept: 'application/json', 'User-Agent': 'NorthRadarBot-Desktop/1.0' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+    const rawText = await res.text();
+    let parsed = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch (_) {
+      parsed = null;
+    }
+    return {
+      ok: res.ok,
+      statusCode: res.status,
+      statusText: res.statusText || '',
+      data: parsed,
+      rawText
+    };
+  } catch (err) {
+    const causeMsg = err && err.cause ? (err.cause.message || err.cause.code || String(err.cause)) : '';
+    const fullMsg = causeMsg ? `${err.message} (${causeMsg})` : err.message;
+    return {
+      ok: false,
+      statusCode: 0,
+      statusText: err && err.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR',
+      error: fullMsg,
+      data: null,
+      rawText: ''
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 ipcMain.handle('test-endpoint', async (event, payload = {}) => {
-  const { source, polo = 'ATLANTICO', equipe = '', ordem = '', view = 'byOrder' } = payload;
+  const { source, polo = 'ATLANTICO', equipe = '', ordem = '' } = payload;
   const t0 = Date.now();
   const cleanPolo = String(polo || 'ATLANTICO').trim().toUpperCase();
   const cleanEquipe = String(equipe || '').trim().toUpperCase();
   const cleanOrdem = String(ordem || '').trim();
   const normOrdem = cleanOrdem.replace(/^0+/, '');
+
+  const buildHttpError = (probe, endpoint) => ({
+    ok: false,
+    source,
+    statusCode: probe.statusCode,
+    statusText: probe.statusText,
+    endpoint,
+    elapsedMs: Date.now() - t0,
+    summary: probe.statusCode > 0
+      ? `HTTP ${probe.statusCode} ${probe.statusText}`
+      : `Erro de rede: ${probe.error || probe.statusText}`,
+    error: probe.error || `HTTP ${probe.statusCode} ${probe.statusText}`,
+    data: {
+      error: probe.error || `HTTP ${probe.statusCode} ${probe.statusText}`,
+      statusCode: probe.statusCode,
+      statusText: probe.statusText,
+      endpoint,
+      responseBody: probe.data !== null ? probe.data : (probe.rawText ? probe.rawText.slice(0, 4000) : null)
+    }
+  });
 
   try {
     if (source === 'auth') {
@@ -288,36 +349,50 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
       return {
         ok: Boolean(token),
         source,
+        statusCode: token ? 200 : 401,
+        statusText: token ? 'OK' : 'NO_TOKEN',
         endpoint: authClient._portalUrl || 'Não configurado (OPENVIEW_PORTAL_URL)',
         elapsedMs: Date.now() - t0,
-        summary: token ? 'Token JWT válido' : 'Token ausente',
+        summary: token ? 'Token JWT válido' : 'Token ausente ou inválido',
         data: {
           authenticated: Boolean(token),
           tokenPreview: masked,
           valid: Boolean(authClient.isTokenValid()),
           expiresAt: expTs > 0 ? new Date(expTs).toISOString() : 'Indeterminado',
           expiresAtLocal: expTs > 0 ? new Date(expTs).toLocaleString('pt-BR') : 'Indeterminado',
-          portalUrl: authClient._portalUrl
+          portalUrl: authClient._portalUrl || null
         }
       };
     }
 
     if (source === 'openview') {
-      const list = await openviewClient.getIncidencias(cleanPolo);
+      const baseUrl = openviewClient._requireBaseUrl();
+      const token = await authClient.getToken();
+      const startDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const dateStr = startDate.toISOString().slice(0, 10) + ' 00:00:00';
+      const url = `${baseUrl}/incidencias/consultar?colNumOrder=0&orderAsc=true&skip=0&take=5000&dataInicio=${encodeURIComponent(dateStr)}&polos=${encodeURIComponent(cleanPolo)}&estados=ACTIVO,PROGRAMADO`;
+      const probe = await probeJsonRequest(url, token);
+      if (!probe.ok) return buildHttpError(probe, url);
+
+      const rawList = Array.isArray(probe.data)
+        ? probe.data
+        : ((probe.data && (probe.data.itens || probe.data.data || probe.data.items)) || []);
       const filtered = cleanOrdem
-        ? list.filter((i) => {
+        ? rawList.filter((i) => {
             const ord = String(i.ordem || i.numero || '').trim();
             return ord.includes(cleanOrdem) || ord.replace(/^0+/, '').includes(normOrdem);
           })
-        : list;
+        : rawList;
       return {
         ok: true,
         source,
-        endpoint: `${openviewClient._baseUrl}/incidencias/consultar?polos=${cleanPolo}&estados=ACTIVO,PROGRAMADO`,
+        statusCode: probe.statusCode,
+        statusText: probe.statusText,
+        endpoint: url,
         elapsedMs: Date.now() - t0,
         summary: cleanOrdem
-          ? `${filtered.length} encontrada(s) de ${list.length} no polo ${cleanPolo}`
-          : `${list.length} ocorrência(s) no polo ${cleanPolo}`,
+          ? `HTTP ${probe.statusCode} | ${filtered.length} encontrada(s) de ${rawList.length} no polo ${cleanPolo}`
+          : `HTTP ${probe.statusCode} | ${rawList.length} ocorrência(s) no polo ${cleanPolo}`,
         count: filtered.length,
         data: filtered
       };
@@ -325,20 +400,32 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
 
     if (source === 'eb_vehicles') {
       if (!equipesBrCeClient || !equipesBrCeClient.isConfigured()) {
-        throw new Error('EQUIPESBRCE_API_URL não configurada no .env.');
+        throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
-      const vehicles = await equipesBrCeClient.getVehiclesCached();
+      const token = await equipesBrCeAuthClient.ensureToken();
+      const url = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached`;
+      let probe = await probeJsonRequest(url, token);
+      if (probe.statusCode === 401) {
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+      }
+      if (!probe.ok) return buildHttpError(probe, url);
+
+      const vehicles = Array.isArray(probe.data)
+        ? probe.data
+        : (probe.data && Array.isArray(probe.data.vehicles) ? probe.data.vehicles : []);
       const filtered = cleanEquipe
         ? vehicles.filter((v) => String(v.Team || '').toUpperCase().includes(cleanEquipe))
         : vehicles;
       return {
         ok: true,
         source,
-        endpoint: `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached`,
+        statusCode: probe.statusCode,
+        statusText: probe.statusText,
+        endpoint: url,
         elapsedMs: Date.now() - t0,
         summary: cleanEquipe
-          ? `${filtered.length} viatura(s) filtrada(s) de ${vehicles.length}`
-          : `${vehicles.length} viatura(s) em cache`,
+          ? `HTTP ${probe.statusCode} | ${filtered.length} viatura(s) filtrada(s) de ${vehicles.length}`
+          : `HTTP ${probe.statusCode} | ${vehicles.length} viatura(s) em cache`,
         count: filtered.length,
         data: filtered
       };
@@ -346,9 +433,19 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
 
     if (source === 'eb_incidents') {
       if (!equipesBrCeClient || !equipesBrCeClient.isConfigured()) {
-        throw new Error('EQUIPESBRCE_API_URL não configurada no .env.');
+        throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
-      const incidents = await equipesBrCeClient.getIncidents();
+      const token = await equipesBrCeAuthClient.ensureToken();
+      const url = `${equipesBrCeClient._baseUrl}/api/incidents`;
+      let probe = await probeJsonRequest(url, token);
+      if (probe.statusCode === 401) {
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+      }
+      if (!probe.ok) return buildHttpError(probe, url);
+
+      const incidents = Array.isArray(probe.data)
+        ? probe.data
+        : (probe.data && Array.isArray(probe.data.incidents) ? probe.data.incidents : []);
       const filtered = cleanOrdem
         ? incidents.filter((i) => {
             const ord = String(i.ORDEM || i.ordem || '').trim();
@@ -358,11 +455,13 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
       return {
         ok: true,
         source,
-        endpoint: `${equipesBrCeClient._baseUrl}/api/incidents`,
+        statusCode: probe.statusCode,
+        statusText: probe.statusText,
+        endpoint: url,
         elapsedMs: Date.now() - t0,
         summary: cleanOrdem
-          ? `${filtered.length} incidente(s) filtrado(s) de ${incidents.length}`
-          : `${incidents.length} incidente(s) ativos`,
+          ? `HTTP ${probe.statusCode} | ${filtered.length} incidente(s) filtrado(s) de ${incidents.length}`
+          : `HTTP ${probe.statusCode} | ${incidents.length} incidente(s) ativos`,
         count: filtered.length,
         data: filtered
       };
@@ -370,21 +469,33 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
 
     if (source === 'eb_team_info') {
       if (!equipesBrCeClient || !equipesBrCeClient.isConfigured()) {
-        throw new Error('EQUIPESBRCE_API_URL não configurada no .env.');
+        throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
       if (!cleanEquipe) {
         throw new Error('Informe o nome da equipe no campo "Equipe" acima (ex: EQP-CO-01A).');
       }
-      const data = await equipesBrCeClient.getTeamInfo(cleanEquipe, true);
+      const token = await equipesBrCeAuthClient.ensureToken();
+      const url = `${equipesBrCeClient._baseUrl}/api/teams/info/${encodeURIComponent(cleanEquipe)}`;
+      let probe = await probeJsonRequest(url, token);
+      if (probe.statusCode === 401) {
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+      }
+      if (!probe.ok) return buildHttpError(probe, url);
+
+      const data = (probe.data && probe.data.data && probe.data.data[cleanEquipe])
+        ? probe.data.data[cleanEquipe]
+        : (probe.data && probe.data.data ? probe.data.data : probe.data);
       return {
         ok: Boolean(data),
         source,
-        endpoint: `${equipesBrCeClient._baseUrl}/api/teams/info/${encodeURIComponent(cleanEquipe)}`,
+        statusCode: probe.statusCode,
+        statusText: probe.statusText,
+        endpoint: url,
         elapsedMs: Date.now() - t0,
         summary: data
-          ? `Equipe ${cleanEquipe} | Filial: ${data.filial || 'N/D'} | ${Array.isArray(data.incidents) ? data.incidents.length : 0} ordem(ns)`
-          : `Sem retorno para equipe ${cleanEquipe}`,
-        data: data || { message: `Nenhum dado retornado para a equipe ${cleanEquipe}` }
+          ? `HTTP ${probe.statusCode} | Equipe ${cleanEquipe} | Filial: ${data.filial || 'N/D'} | ${Array.isArray(data.incidents) ? data.incidents.length : 0} ordem(ns)`
+          : `HTTP ${probe.statusCode} | Sem retorno para equipe ${cleanEquipe}`,
+        data: data || { message: `Nenhum dado retornado para a equipe ${cleanEquipe}`, raw: probe.data }
       };
     }
 
@@ -396,45 +507,69 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
       if (!sdeClient) {
         throw new Error('SdeManobrasClient não inicializado.');
       }
+      const sdeBaseUrl = sdeClient._requireBaseUrl();
+      const sdeUrl = `${sdeBaseUrl}?referencia=${encodeURIComponent(cleanOrdem)}`;
       const details = await sdeClient.getIncidenceDetails(cleanOrdem, true);
       const analysis = details ? sdeClient.analyzeManeuvers(details, true, 0) : null;
       return {
         ok: Boolean(details),
         source,
-        endpoint: `${sdeClient._baseUrl}?referencia=${encodeURIComponent(cleanOrdem)}`,
+        statusCode: details ? 200 : 404,
+        statusText: details ? 'OK' : 'NOT_FOUND',
+        endpoint: sdeUrl,
         elapsedMs: Date.now() - t0,
         summary: details
-          ? `Ref: ${details.referencia || cleanOrdem} | ${analysis ? analysis.totalManobras : 0} manobra(s)`
-          : `Nenhum dado encontrado no SDE para "${cleanOrdem}"`,
-        data: details ? { details, analysis } : { message: `Incidência "${cleanOrdem}" não encontrada no SDE.` }
+          ? `HTTP 200 | Ref: ${details.referencia || cleanOrdem} | ${analysis ? analysis.totalManobras : 0} manobra(s)`
+          : `HTTP 404 | Nenhum dado encontrado no SDE para "${cleanOrdem}"`,
+        data: details ? { details, analysis } : { error: `Incidência "${cleanOrdem}" não encontrada no SDE.`, endpoint: sdeUrl }
       };
     }
 
     if (source === 'eb_merged') {
       if (!equipesBrCeClient || !equipesBrCeClient.isConfigured()) {
-        throw new Error('EQUIPESBRCE_API_URL não configurada no .env.');
+        throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
+      const token = await equipesBrCeAuthClient.ensureToken();
+      const urlCached = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached`;
+      const urlInc = `${equipesBrCeClient._baseUrl}/api/incidents`;
+      const [probeCached, probeInc] = await Promise.all([
+        probeJsonRequest(urlCached, token),
+        probeJsonRequest(urlInc, token)
+      ]);
+      if (!probeCached.ok) return buildHttpError(probeCached, urlCached);
+      if (!probeInc.ok) return buildHttpError(probeInc, urlInc);
+
       const merged = await equipesBrCeClient.getEquipesIncidencias(cleanPolo);
       return {
         ok: Boolean(merged.success),
         source,
+        statusCode: 200,
+        statusText: 'OK',
         endpoint: `${equipesBrCeClient._baseUrl}/equipesIncidencias?polos=${cleanPolo} (cached + incidents)`,
         elapsedMs: Date.now() - t0,
-        summary: `${merged.items.length} equipe(s) do polo ${cleanPolo} | ${merged.incidents.length} incidente(s) totais`,
+        summary: `HTTP 200 | ${merged.items.length} equipe(s) do polo ${cleanPolo} | ${merged.incidents.length} incidente(s) totais`,
         data: merged
       };
     }
 
     throw new Error(`Fonte desconhecida: ${source}`);
   } catch (err) {
+    const causeMsg = err && err.cause ? (err.cause.message || err.cause.code || String(err.cause)) : '';
+    const fullError = causeMsg ? `${err.message} (${causeMsg})` : err.message;
     return {
       ok: false,
       source,
+      statusCode: 0,
+      statusText: 'ERROR',
       endpoint: '',
       elapsedMs: Date.now() - t0,
-      summary: `Erro: ${err.message}`,
-      error: err.message,
-      data: { error: err.message }
+      summary: `Erro: ${fullError}`,
+      error: fullError,
+      data: {
+        error: fullError,
+        statusCode: 0,
+        stack: err && err.stack ? String(err.stack).split('\n').slice(0, 4).join('\n') : undefined
+      }
     };
   }
 });

@@ -11,7 +11,7 @@ const {
 class EquipesBrCeClient {
   constructor(authClient, polosFilePath) {
     this._auth = authClient;
-    this._baseUrl = (process.env.EQUIPESBRCE_API_URL || '').replace(/\/$/, '');
+    this._baseUrl = (process.env.EQUIPESBRCE_API || process.env.EQUIPESBRCE_API_URL || '').replace(/\/$/, '');
     this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
     this._polosConfig = null;
     this._teamInfoCache = new Map();
@@ -41,14 +41,35 @@ class EquipesBrCeClient {
     return Boolean(this._baseUrl);
   }
 
+  async _getAuthToken(forceRefresh = false) {
+    if (!this._auth) return null;
+    if (forceRefresh && typeof this._auth.reAuthenticate === 'function') {
+      return this._auth.reAuthenticate().catch(() => null);
+    }
+    if (typeof this._auth.ensureToken === 'function') {
+      return this._auth.ensureToken().catch(() => null);
+    }
+    if (typeof this._auth.getToken === 'function') {
+      return this._auth.getToken().catch(() => null);
+    }
+    return null;
+  }
+
   async getVehiclesCached() {
     if (!this._baseUrl) return [];
-    const token = await this._auth.getToken().catch(() => null);
+    let token = await this._getAuthToken(false);
     const url = `${this._baseUrl}/api/teams/vehicles/cached`;
     try {
       const headers = { Accept: 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const res = await fetch(url, { method: 'GET', headers });
+      let res = await fetch(url, { method: 'GET', headers });
+      if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
+        token = await this._getAuthToken(true);
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+          res = await fetch(url, { method: 'GET', headers });
+        }
+      }
       if (!res.ok) return [];
       const json = await res.json();
       return Array.isArray(json) ? json : (Array.isArray(json.vehicles) ? json.vehicles : []);
@@ -60,12 +81,19 @@ class EquipesBrCeClient {
 
   async getIncidents() {
     if (!this._baseUrl) return [];
-    const token = await this._auth.getToken().catch(() => null);
+    let token = await this._getAuthToken(false);
     const url = `${this._baseUrl}/api/incidents`;
     try {
       const headers = { Accept: 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const res = await fetch(url, { method: 'GET', headers });
+      let res = await fetch(url, { method: 'GET', headers });
+      if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
+        token = await this._getAuthToken(true);
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+          res = await fetch(url, { method: 'GET', headers });
+        }
+      }
       if (!res.ok) return [];
       const json = await res.json();
       return Array.isArray(json) ? json : (Array.isArray(json.incidents) ? json.incidents : []);
@@ -216,7 +244,7 @@ class EquipesBrCeClient {
     if (!this.isConfigured()) {
       return {
         success: false,
-        error: 'EQUIPESBRCE_API_URL não configurado no .env',
+        error: 'EQUIPESBRCE_API não configurado no .env',
         items: [],
         incidents: [],
         timestamp: new Date().toISOString()
@@ -531,7 +559,7 @@ class EquipesBrCeClient {
       }
     }
 
-    const token = await this._auth.getToken().catch(() => null);
+    let token = await this._getAuthToken(false);
     const url = `${this._baseUrl}/api/teams/info/${encodeURIComponent(cleanTeam)}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
@@ -540,7 +568,14 @@ class EquipesBrCeClient {
       const headers = { Accept: 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+      let res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+      if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
+        token = await this._getAuthToken(true);
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+          res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+        }
+      }
       if (!res.ok) return null;
       const json = await res.json();
       const data = (json && json.data && json.data[cleanTeam]) ? json.data[cleanTeam] : (json.data || json);
