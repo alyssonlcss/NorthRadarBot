@@ -1,0 +1,205 @@
+================================================================================
+DOCUMENTAÇÃO DE MANOBRAS E SIGLAS OPERACIONAIS - SGI / SDE
+Referência base: Sistema de Gestão de Incidências (SGI V.6.0.0) - Págs. 80 e 81
+================================================================================
+
+1. VISÃO GERAL
+--------------------------------------------------------------------------------
+Este documento consolida a tradução, padronização e regras de aplicação das
+siglas registradas na coluna "Ação" de relatórios de manobras em redes de
+distribuição de energia elétrica (MT/AT/BT) oriundos do SGI/SDE.
+
+Nota técnica:
+- No manual original em espanhol (SGI V.6.0.0), há um erro de digitação na
+  sigla "Re -", descrita como "Reenganchar ON". Nesta documentação, o termo
+  foi corrigido para "Religamento Desligado (OFF)", conforme o comportamento
+  operacional real.
+
+
+2. GLOSSÁRIO UNIFICADO DE AÇÕES
+--------------------------------------------------------------------------------
+
+2.1 Manobras de Abertura, Fechamento e Religamento
+--------------------------------------------------
+[AB]
+  Original (ES): Abrir / Apertura circuitos BT
+  Tradução (PT): Abertura
+  Descrição: Comando de abertura intencional do dispositivo de manobra (ou
+  abertura de circuitos de Baixa Tensão, quando aplicado a Consumo MT).
+
+[CR]
+  Original (ES): Cerrar / Cierre circuitos BT
+  Tradução (PT): Fechamento
+  Descrição: Comando de fechamento intencional do dispositivo de manobra (ou
+  fechamento de circuitos de Baixa Tensão, quando aplicado a Consumo MT).
+
+[OAB]
+  Original (ES): Abrir elemento operado
+  Tradução (PT): Abertura (Elemento Operado)
+  Descrição: Abertura automática/operada do elemento (atuação de proteção
+  ou evento de abertura registrado diretamente na operação do equipamento).
+
+[OCR]
+  Original (ES): Cerrar elemento operado
+  Tradução (PT): Fechamento (Elemento Operado)
+  Descrição: Fechamento automático/operado do elemento (aplicável em
+  incidências do tipo REER ou ciclos automáticos).
+
+[Ind]
+  Original (ES): Estado final indeterminado
+  Tradução (PT): Indeterminado
+  Descrição: O sistema não consegue confirmar se o estado final do
+  equipamento é aberto ou fechado.
+
+[Re +]
+  Original (ES): Reenganchar ON
+  Tradução (PT): Religamento Ligado (Habilitado)
+  Descrição: Habilita o ciclo de religamento automático do equipamento de
+  proteção (função ANSI 79 ativa).
+
+[Re -]
+  Original (ES): Reenganchar OFF (corrigido do original)
+  Tradução (PT): Religamento Desligado (Bloqueado)
+  Descrição: Desabilita/bloqueia o religamento automático do equipamento de
+  proteção (procedimento padrão antes de manobras ou trabalho em linha viva).
+
+
+2.2 Estados de Incidência e Segurança Operacional
+-------------------------------------------------
+[Av + / Av -]
+  Original (ES): Alta / Baja estado incidencia Avería
+  Tradução (PT): Início (+) / Fim (-) de Estado de Avaria
+  Descrição: Ativa ou encerra o estado de defeito/avaria no elemento ou
+  trecho da rede.
+
+[D + / D -]
+  Original (ES): Alta / Baja estado incidente Descargo
+  Tradução (PT): Início (+) / Fim (-) de Descargo
+  Descrição: Ativa ou encerra o estado de Descargo (impedimento/liberação
+  da rede desenergizada para manutenção segura).
+
+[TT + / TT -]
+  Original (ES): Alta / Baja estado incidente Trabajo en Tensión
+  Tradução (PT): Início (+) / Fim (-) de Trabalho em Tensão
+  Descrição: Ativa ou encerra o registro de intervenção em Linha Viva
+  (manutenção com a rede energizada).
+
+[ERE]
+  Original (ES): Entrega REER
+  Tradução (PT): Entrega de Zona REER
+  Descrição: Entrega do trecho ou instalação sob Regime Especial de
+  Exploração (REER) para a equipe de campo.
+
+[DRE]
+  Original (ES): Devolver zona REER
+  Tradução (PT): Devolução de Zona REER
+  Descrição: Devolução da zona em Regime Especial de Exploração ao Centro
+  de Operação após a conclusão da intervenção.
+
+
+2.3 Pontes (Jumpers), Aterramento e Geração Auxiliar
+----------------------------------------------------
+[PA + / PA -]
+  Original (ES): Alta / Baja Puente Apertura
+  Tradução (PT): Inserção (+) / Retirada (-) de Ponte de Abertura
+  Descrição: Registra abertura ou restabelecimento de ponte/jumper em um
+  trecho de MT ou AT.
+
+[PF + / PF -]
+  Original (ES): Alta / Baja Puente Apertura Fase
+  Tradução (PT): Inserção (+) / Retirada (-) de Ponte de Abertura de Fase
+  Descrição: Registra abertura ou restabelecimento de ponte/jumper em uma
+  fase específica (aplicável exclusivamente a trechos de MT).
+
+[PU + / PU -]
+  Original (ES): Alta / Baja Puente Unión
+  Tradução (PT): Inserção (+) / Retirada (-) de Ponte de União
+  Descrição: Registra instalação ou remoção de ponte de interligação
+  (by-pass) entre trechos de MT ou AT.
+
+[Ti + / Ti -]
+  Original (ES): Alta / Baja Tierra
+  Tradução (PT): Inserção (+) / Retirada (-) de Aterramento
+  Descrição: Registra instalação ou remoção de conjunto de aterramento
+  temporário no trecho (segurança NR-10).
+
+[Co + / Co -]
+  Original (ES): Cogenerador ON / OFF
+  Tradução (PT): Cogerador Ligado (+) / Desligado (-)
+  Descrição: Indica entrada ou saída de unidade de cogeração conectada ao
+  dispositivo.
+
+[G + / G -]
+  Original (ES): Alta / Baja Grupo Electrógeno
+  Tradução (PT): Entrada (+) / Saída (-) de Grupo Gerador
+  Descrição: Registra conexão ou desconexão de grupo gerador provisório em
+  instalação de Consumo MT.
+
+[TI + / TI -]
+  Original (ES): Conexión / Desconexión TI en instalación BT
+  Tradução (PT): Conexão (+) / Desconexão (-) de TI em BT
+  Descrição: Registra conexão ou desconexão de TI (Transformador de
+  Corrente/Isolação) em instalação de Baixa Tensão.
+
+
+3. MATRIZ DE APLICAÇÃO POR TIPO DE ELEMENTO
+--------------------------------------------------------------------------------
+Cada classe de ativo na topologia do SGI aceita um conjunto específico de
+ações, dependendo se a incidência é Normal ou de Regime Especial de Exploração
+(REER).
+
+3.1 Dispositivos (Subestação, Proteção de Alimentador, Dispos./Fusível de
+    Linha MT ou Dispos./Fusível de CD)
+  - Incidências Normais (fora de REER):
+    AB, CR, OAB, Ind, Re +, Re -, Av +, Av -, D +, D -, TT +, TT -, Co +, Co -
+  - Incidências em REER:
+    AB, CR, OAB, OCR, Ind, Re +, Re -
+
+3.2 Trecho de Média Tensão (Tramo de MT)
+  - Incidências Normais (fora de REER):
+    Av +, Av -, D +, D -, TT +, TT -, PA +, PA -, PF +, PF -, PU +, PU -,
+    Ti +, Ti -
+  - Incidências em REER:
+    ERE, DRE
+
+3.3 Trecho de Alta Tensão (Tramo de AT)
+  - Incidências Normais (fora de REER):
+    Av +, Av -, D +, D -, TT +, TT -, PA +, PA -, PU +, PU -, Ti +, Ti -
+    (Nota: não utiliza PF + / PF -)
+  - Incidências em REER:
+    ERE, DRE
+
+3.4 Consumo de Média Tensão (Consumo de MT / BT associada)
+  - Incidências Normais (fora de REER):
+    AB (BT), CR (BT), G +, G -, TI +, TI -
+  - Incidências em REER:
+    ERE, DRE
+
+
+4. ESTRUTURA DAS COLUNAS DO RELATÓRIO DE MANOBRAS (SDE/SAC)
+--------------------------------------------------------------------------------
+- Data       : Data e hora exata (dd/mm/aaaa hh:mm:ss) do registro da manobra.
+- Subest     : Sigla da Subestação associada ao circuito (ex.: AMT, ITR).
+- Parque     : Identificação do parque/nível de tensão na subestação (ex.: 15).
+- Linha      : Código do alimentador ou disjuntor de saída (ex.: 01P4, 21P4).
+- Elemento   : Código operacional do equipamento manobrado em campo ou na SE
+               (ex.: religadores, chaves seccionadoras, fusíveis). Quando em
+               branco, a ação aplica-se diretamente ao trecho/linha.
+- Ação       : Código da manobra ou estado registrado (conforme Seção 2).
+- N CDs      : Quantidade de Centros de Distribuição (transformadores MT/BT)
+               interrompidos naquele instante.
+- N Clts     : Quantidade de clientes afetados (sem energia) naquele instante.
+- Observação : Comentários livres ou marcações operacionais adicionais.
+
+
+5. RECOMENDAÇÕES PARA USO EM PROJETOS DE DADOS / SISTEMAS
+--------------------------------------------------------------------------------
+1. Validação de domínio: Antes de consolidar regras de negócio ou pipelines
+   de ETL, valide se há siglas customizadas localmente rodando uma consulta
+   de valores distintos (SELECT DISTINCT) na tabela histórica de manobras.
+2. Codificação de ativos: Para decodificar prefixos da coluna "Elemento"
+   (como RUX, ROB, RFF, SOF, SOB), consulte a Norma de Codificação Operacional
+   de Equipamentos de Distribuição da distribuidora local.
+3. Normalização de texto: Atenção aos espaços e sinais de subtração nas
+   siglas (ex.: "Re-" vs "Re -" ou hífen "-" vs travessão "–"), pois sistemas
+   e exportações podem variar a grafia.

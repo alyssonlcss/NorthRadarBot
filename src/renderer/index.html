@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NorthRadarBot — Central Autônoma de Alertas</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="panels.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="app-branding">
+        <span class="app-logo">📡</span>
+        <div>
+          <h1 class="app-title">NorthRadarBot</h1>
+          <span class="app-subtitle">Serviço Autônomo de Notificações WhatsApp — 24/7</span>
+        </div>
+      </div>
+
+      <div class="header-badges">
+        <div class="status-pill" id="robotStatusPill">
+          <span class="status-dot on" id="robotStatusDot"></span>
+          <span id="robotStatusText">Robô Ativo</span>
+        </div>
+        <div class="status-pill" id="waStatusPill">
+          <span class="status-dot" id="waStatusDot"></span>
+          <span id="waStatusText">WhatsApp: Verificando...</span>
+        </div>
+        <button type="button" class="btn-action" id="btnRunNow" title="Executar varredura das regras imediatamente">⚡ Varredura Agora</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="app-nav">
+      <button type="button" class="nav-tab active" data-tab="monitoring">📊 Monitoramento & Histórico</button>
+      <button type="button" class="nav-tab" data-tab="critical">🚨 Incidências Críticas <span class="badge-count" id="navCriticalBadge" style="margin-left: 6px;">0</span></button>
+      <button type="button" class="nav-tab" data-tab="whatsapp">💬 WhatsApp Web & QR Code</button>
+      <button type="button" class="nav-tab" data-tab="routing">⚙️ Regras & Roteamento por Base</button>
+      <button type="button" class="nav-tab" data-tab="logs">📜 Logs | Tests</button>
+    </nav>
+
+    <!-- Main Content Views -->
+    <main class="app-content">
+      <!-- ABA 1: MONITORAMENTO -->
+      <section class="tab-view active" id="view-monitoring">
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-icon">🚨</span>
+            <div class="metric-data">
+              <span class="metric-val" id="metricAlertsToday">0</span>
+              <span class="metric-lbl">Alertas Disparados Hoje</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <span class="metric-icon">⏱️</span>
+            <div class="metric-data">
+              <span class="metric-val" id="metricCycleMins">3 min</span>
+              <span class="metric-lbl">Intervalo de Varredura</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <span class="metric-icon">🌐</span>
+            <div class="metric-data">
+              <span class="metric-val" id="metricPolos">ATLANTICO, DNORT</span>
+              <span class="metric-lbl">Polos Monitorados</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card" style="margin-top: 16px;">
+          <div class="section-card-header">
+            <h3>Últimos Alertas Operacionais Disparados</h3>
+            <span class="badge-count" id="historyCount">0 alertas</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Horário</th>
+                  <th>Tipo / Regra</th>
+                  <th>Incidência</th>
+                  <th>Equipe</th>
+                  <th>Base</th>
+                  <th>Grupo WhatsApp</th>
+                  <th>Menções</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr><td colspan="7" class="empty-state">Nenhum alerta disparado na sessão atual.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA NOVA: INCIDÊNCIAS CRÍTICAS (APURAÇÃO OPERACIONAL / COLETA DE INFORMAÇÕES) -->
+      <section class="tab-view" id="view-critical">
+        <!-- CONFIGURAÇÕES DE ENVIO E DESTINO DA ABA CRÍTICA -->
+        <div class="section-card">
+          <div class="section-card-header">
+            <div>
+              <h3>🚨 Configuração de Apuração — Incidências Críticas</h3>
+              <span class="sub-hint">Critérios: Estado ACTIVO + CHI &ge; 800 + Duração &ge; 8h + Afetação &ge; 100 clientes + 1ª Equipe com 4 etapas concluídas</span>
+            </div>
+            <button type="button" class="btn-primary" id="btnSaveCriticalConfig">💾 Salvar Configuração</button>
+          </div>
+
+          <div class="critical-config-grid">
+            <div class="critical-toggle-box">
+              <label class="toggle-control">
+                <input type="checkbox" id="chkCriticalAutoSend" />
+                <div>
+                  <strong>Envio Automático de Coleta de Informações</strong>
+                  <div class="sub-hint">Quando ativo, envia automaticamente a mensagem interpretativa assim que a incidência atingir os critérios</div>
+                </div>
+              </label>
+            </div>
+
+            <div class="critical-inputs-row">
+              <div style="flex: 1;">
+                <label class="field-label">Grupo(s) ou Contato(s) de Destino (separados por vírgula)</label>
+                <input type="text" id="inputCriticalGroups" class="form-input" style="width: 100%;" placeholder="Ex: Apuração COI, Grupo Supervisores, 5585999999999" />
+              </div>
+              <div style="flex: 1;">
+                <label class="field-label">Menções / Quem Marcar (separadas por vírgula)</label>
+                <input type="text" id="inputCriticalMentions" class="form-input" style="width: 100%;" placeholder="Ex: @SupervisorBase, @Coordenador, 5585988888888" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONSULTA / INSPEÇÃO SOB DEMANDA NO SDE (SAC_Detalhe_Inci.asp) -->
+        <div class="section-card" style="margin-top: 14px;">
+          <div class="section-card-header">
+            <div>
+              <h3>🔍 Analisar Incidência / Manobras SDE Sob Demanda</h3>
+              <span class="sub-hint">Consulte qualquer referência no SAC_Detalhe_Inci.asp (ex: 0042553079 ou BA02521204) para extrair manobras, FEC (&ge; 3m), Maior CHI e formular perguntas</span>
+            </div>
+          </div>
+          <div class="form-row">
+            <input type="text" id="inputInspectSdeRef" class="form-input" placeholder="Digite o nº da Incidência ou Referência SDE (ex: 0042553079 ou BA02521204)" />
+            <button type="button" class="btn-action" id="btnInspectSde">⚡ Extrair SDE & Gerar Prévia</button>
+          </div>
+        </div>
+
+        <!-- LISTA DE INCIDÊNCIAS CRÍTICAS DETECTADAS PARA VISUALIZAÇÃO E ENVIO -->
+        <div class="section-card" style="margin-top: 14px;">
+          <div class="section-card-header">
+            <div>
+              <h3>📋 Incidências Críticas para Coleta de Informações</h3>
+              <span class="sub-hint">Visualize a análise de gaps das equipes, manobras ANEEL (&ge; 3 min) e edite/envie a mensagem para a Supervisão da Base</span>
+            </div>
+            <span class="badge-count" id="criticalListCount">0 incidências</span>
+          </div>
+
+          <div id="criticalCardsContainer" class="critical-cards-list">
+            <div class="empty-state">Nenhuma incidência crítica ativa no momento (ou execute uma varredura / consulta SDE acima).</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: WHATSAPP WEB & QR CODE -->
+      <section class="tab-view" id="view-whatsapp">
+        <div class="whatsapp-layout">
+          <div class="qr-panel">
+            <div class="qr-box" id="qrContainer">
+              <div class="qr-placeholder" id="qrPlaceholder">
+                <span>⏳ Carregando sessão do WhatsApp Web...</span>
+              </div>
+              <img id="qrImage" class="qr-img" style="display:none;" alt="QR Code WhatsApp" />
+              <div class="qr-success" id="qrSuccess" style="display:none;">
+                <span style="font-size: 48px;">✅</span>
+                <h3>WhatsApp Conectado com Sucesso!</h3>
+                <p>O robô está autenticado e pronto para despachar mensagens nos grupos configurados.</p>
+              </div>
+            </div>
+            <div class="qr-actions">
+              <button type="button" class="btn-danger" id="btnDisconnectWa">🔌 Desconectar</button>
+              <button type="button" class="btn-primary" id="btnReconnectWa">🔄 Reconectar</button>
+            </div>
+          </div>
+
+          <div class="wa-info-panel">
+            <div class="info-card">
+              <h3>Orientações de Conexão</h3>
+              <ol>
+                <li>Abra o WhatsApp no seu smartphone corporativo.</li>
+                <li>Acesse <strong>Aparelhos Conectados</strong> &gt; <strong>Conectar um aparelho</strong>.</li>
+                <li>Aponte a câmera para o QR Code ao lado.</li>
+                <li>A sessão fica gravada localmente no computador, sobrevivendo a reinicializações.</li>
+              </ol>
+            </div>
+            <div class="info-card" style="margin-top: 12px;">
+              <h3>Envio Automático</h3>
+              <label class="toggle-control">
+                <input type="checkbox" id="chkAutoSend" checked />
+                <span>Despachar mensagens no WhatsApp automaticamente ao detectar regras críticas</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: REGRAS & ROTEAMENTO POR BASE -->
+      <section class="tab-view" id="view-routing">
+        <div class="routing-layout">
+          <!-- MENU LATERAL DE REGRAS -->
+          <aside class="routing-sidebar">
+            <button type="button" class="routing-nav-item active" data-rule-panel="general">
+              <span class="routing-nav-title">⚙️ Geral</span>
+              <span class="routing-nav-sub">Polos &amp; Grupo Padrão</span>
+            </button>
+
+            <div class="routing-nav-divider">Regras Operacionais</div>
+
+            <button type="button" class="routing-nav-item" data-rule-panel="reincidente">
+              <span class="routing-nav-title">🔁 Regra 8</span>
+              <span class="routing-nav-sub">P.E. Reincidente</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="duracao18h">
+              <span class="routing-nav-title">⏱️ Regra 7</span>
+              <span class="routing-nav-sub">Duração &ge; 18h</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="chi1000">
+              <span class="routing-nav-title">⚡ Regra 6</span>
+              <span class="routing-nav-sub">CHI &ge; 1.000</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="clientes100">
+              <span class="routing-nav-title">👥 Regra 5</span>
+              <span class="routing-nav-sub">Clientes &ge; 100</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="previsaoExpirada">
+              <span class="routing-nav-title">📅 Regra 4</span>
+              <span class="routing-nav-sub">Previsão Expirada</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="sla2Recurso">
+              <span class="routing-nav-title">🆘 Regra 3</span>
+              <span class="routing-nav-sub">Prazo 2º Recurso</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="faltaDespacho">
+              <span class="routing-nav-title">⏳ Regra 2</span>
+              <span class="routing-nav-sub">Inércia de Despacho</span>
+            </button>
+            <button type="button" class="routing-nav-item" data-rule-panel="estagnacaoEquipe">
+              <span class="routing-nav-title">🚧 Regra 1</span>
+              <span class="routing-nav-sub">Estagnação de Equipe</span>
+            </button>
+          </aside>
+
+          <!-- PAINEL DE CONTEÚDO DA REGRA SELECIONADA -->
+          <div class="routing-main">
+            <!-- PAINEL GERAL: POLOS & GRUPO PADRÃO -->
+            <div class="routing-panel active" id="rulePanel-general">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div>
+                    <h3>⚙️ Configurações Gerais — Polos &amp; Grupo Padrão</h3>
+                    <span class="sub-hint">Defina quais polos o robô monitora e o grupo padrão (fallback) do WhatsApp</span>
+                  </div>
+                  <button type="button" class="btn-primary" id="btnSavePolos">💾 Salvar Geral</button>
+                </div>
+
+                <div>
+                  <label class="field-label">Polos Operacionais Monitorados</label>
+                  <div class="polos-dropdown-wrap" id="polosDropdownWrap">
+                    <button type="button" class="polos-dropdown-trigger form-input" id="btnPolosDropdown" aria-expanded="false">
+                      <span id="polosDropdownLabel">Selecione os polos...</span>
+                      <span class="polos-dropdown-arrow">▾</span>
+                    </button>
+                    <div class="polos-dropdown-menu" id="polosDropdownMenu">
+                      <label class="polos-dropdown-item">
+                        <input type="checkbox" id="chkPoloAtlantico" value="ATLANTICO" />
+                        <div class="polo-info">
+                          <strong>🌊 ATLÂNTICO</strong>
+                          <span class="sub-hint">Polo Metropolitano / Atlântico</span>
+                        </div>
+                      </label>
+                      <label class="polos-dropdown-item">
+                        <input type="checkbox" id="chkPoloDecen" value="DECEN" />
+                        <div class="polo-info">
+                          <strong>🏙️ DECEN</strong>
+                          <span class="sub-hint">Polo Centro-Norte</span>
+                        </div>
+                      </label>
+                      <label class="polos-dropdown-item">
+                        <input type="checkbox" id="chkPoloDnort" value="DNORT" />
+                        <div class="polo-info">
+                          <strong>🌲 DNORT</strong>
+                          <span class="sub-hint">Polo Norte</span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <label class="field-label">Grupo Padrão do WhatsApp (Fallback)</label>
+                  <div class="sub-hint" style="margin-bottom: 8px;">Utilizado quando um alerta não tiver grupo específico configurado</div>
+                  <div class="form-row">
+                    <input type="text" id="inputDefaultGroup" class="form-input" placeholder="Ex: Alertas Operacionais COI" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 8 -->
+            <div class="routing-panel" id="rulePanel-reincidente">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div><h3>🔁 Regra 8: Ponto Elétrico Reincidente</h3><span class="sub-hint">Ocorrência reincidente com Ponto Elétrico identificado (&gt; 4 dígitos)</span></div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 8</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_reincidente" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
+                  <div><label class="field-label">Quem Marcar (@supervisor / telefone)</label><input type="text" id="ruleMention_reincidente" class="form-input" style="width:100%;" placeholder="@Supervisor, @Gerente, tel (separados por vírgula)" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 7 -->
+            <div class="routing-panel" id="rulePanel-duracao18h">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div><h3>⏱️ Regra 7: Duração &ge; 18h</h3><span class="sub-hint">Ocorrências abertas há 18 horas ou mais</span></div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 7</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_duracao18h" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
+                  <div><label class="field-label">Quem Marcar (@supervisor / telefone)</label><input type="text" id="ruleMention_duracao18h" class="form-input" style="width:100%;" placeholder="@Supervisor, @Gerente, tel (separados por vírgula)" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 6 -->
+            <div class="routing-panel" id="rulePanel-chi1000">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div><h3>⚡ Regra 6: CHI &ge; 1.000</h3><span class="sub-hint">Interrupções com alto impacto em CHI</span></div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 6</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_chi1000" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
+                  <div><label class="field-label">Quem Marcar (@supervisor / telefone)</label><input type="text" id="ruleMention_chi1000" class="form-input" style="width:100%;" placeholder="@Supervisor, @Gerente, tel (separados por vírgula)" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 5 -->
+            <div class="routing-panel" id="rulePanel-clientes100">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div><h3>👥 Regra 5: Clientes &ge; 100</h3><span class="sub-hint">Desligamentos com 100 ou mais clientes afetados</span></div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 5</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_clientes100" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
+                  <div><label class="field-label">Quem Marcar (@supervisor / telefone)</label><input type="text" id="ruleMention_clientes100" class="form-input" style="width:100%;" placeholder="@Supervisor, @Gerente, tel (separados por vírgula)" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 4 -->
+            <div class="routing-panel" id="rulePanel-previsaoExpirada">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div>
+                    <h3>📅 Regra 4: Previsão Expirada (Programada)</h3>
+                    <span class="sub-hint">Serviços programados com horário estourado. A base é identificada pelo alimentador no <code>polos.json</code>.</span>
+                  </div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 4</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div>
+                    <label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label>
+                    <input type="text" id="ruleGroup_previsaoExpirada" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" />
+                  </div>
+                  <div>
+                    <label class="field-label">Fallback Geral (se a base não tiver supervisores cadastrados abaixo)</label>
+                    <input type="text" id="ruleMention_previsaoExpirada" class="form-input" style="width:100%;" placeholder="@SupervisorGeral, telefone (opcional)" />
+                  </div>
+                </div>
+
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <div style="margin-bottom: 10px;">
+                    <strong style="font-size: 13px;">👥 Supervisores por Base — Regra 4</strong>
+                    <div class="sub-hint">Informe N supervisores separados por vírgula para cada base dos polos selecionados</div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th style="width: 220px;">Base Operacional</th>
+                          <th>Supervisores a Marcar (@supervisor / telefone)</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ruleBaseMentionsBody_previsaoExpirada">
+                        <tr><td colspan="2" class="empty-state">Carregando bases do polos.json...</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 3 -->
+            <div class="routing-panel" id="rulePanel-sla2Recurso">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div>
+                    <h3>🆘 Regra 3: Prazo Limite de 2º Recurso</h3>
+                    <span class="sub-hint">Apoio pendente de envio (&ge; 4h ou &gt; 5h). A base é identificada pelo alimentador no <code>polos.json</code>.</span>
+                  </div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 3</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div>
+                    <label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label>
+                    <input type="text" id="ruleGroup_sla2Recurso" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" />
+                  </div>
+                  <div>
+                    <label class="field-label">Fallback Geral (se a base não tiver supervisores cadastrados abaixo)</label>
+                    <input type="text" id="ruleMention_sla2Recurso" class="form-input" style="width:100%;" placeholder="@SupervisorGeral, telefone (opcional)" />
+                  </div>
+                </div>
+
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <div style="margin-bottom: 10px;">
+                    <strong style="font-size: 13px;">👥 Supervisores por Base — Regra 3</strong>
+                    <div class="sub-hint">Informe N supervisores separados por vírgula para cada base dos polos selecionados</div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th style="width: 220px;">Base Operacional</th>
+                          <th>Supervisores a Marcar (@supervisor / telefone)</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ruleBaseMentionsBody_sla2Recurso">
+                        <tr><td colspan="2" class="empty-state">Carregando bases do polos.json...</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 2 -->
+            <div class="routing-panel" id="rulePanel-faltaDespacho">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div>
+                    <h3>⏳ Regra 2: Inércia de Despacho</h3>
+                    <span class="sub-hint">Ocorrência crítica há mais de 2h sem equipe atribuída</span>
+                  </div>
+                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 2</button>
+                </div>
+                <div class="rule-fields-grid">
+                  <div>
+                    <label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label>
+                    <input type="text" id="ruleGroup_faltaDespacho" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" />
+                  </div>
+                  <div>
+                    <label class="field-label">Quem Marcar (@supervisor / telefone)</label>
+                    <input type="text" id="ruleMention_faltaDespacho" class="form-input" style="width:100%;" placeholder="@Supervisor, @Gerente, tel (separados por vírgula)" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PAINEL REGRA 1: ROTEAMENTO DE ESTAGNAÇÃO DE EQUIPE -->
+            <div class="routing-panel" id="rulePanel-estagnacaoEquipe">
+              <div class="section-card">
+                <div class="section-card-header">
+                  <div>
+                    <h3>🚧 Regra 1: Estagnação de Equipe (&gt; 2h)</h3>
+                    <span class="sub-hint">Define o grupo e supervisor por Base e Vínculo (Própria ou Parceira)</span>
+                  </div>
+                </div>
+
+                <div class="team-form-grid">
+                  <div>
+                    <label>Base Operacional</label>
+                    <select id="selRouteBase" class="form-input">
+                      <option value="TODAS">Todas as Bases</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Vínculo</label>
+                    <select id="selRouteType" class="form-input">
+                      <option value="PROPRIA">Equipes Próprias</option>
+                      <option value="PARCEIRA">Equipes Parceiras</option>
+                      <option value="TODAS">Todas as Equipes</option>
+                    </select>
+                  </div>
+                  <div id="divRouteEmpresa" style="display:none;">
+                    <label>Empresa Parceira</label>
+                    <input type="text" id="inputRouteEmpresa" class="form-input" placeholder="Ex: Parceira A ou Parceira A/Parceira B" />
+                  </div>
+                  <div>
+                    <label>Grupo(s) no WhatsApp (opcional, separados por vírgula)</label>
+                    <input type="text" id="inputRouteGroup" class="form-input" placeholder="Ex: Base Alpha Próprias, Grupo 2" />
+                  </div>
+                  <div>
+                    <label>Quem Marcar (@supervisor, telefone, separados por vírgula)</label>
+                    <input type="text" id="inputRouteMentions" class="form-input" placeholder="@Supervisor 1, @Supervisor 2, tel" />
+                  </div>
+                  <div>
+                    <label>&nbsp;</label>
+                    <button type="button" class="btn-primary" id="btnAddRoute" style="width:100%;">+ Adicionar Regra</button>
+                    <button type="button" class="btn-action" id="btnCancelEditRoute" style="width:100%; margin-top:4px; display:none;">✕ Cancelar Edição</button>
+                  </div>
+                </div>
+
+                <div class="routes-list-wrap" style="margin-top: 14px;">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Base</th>
+                        <th>Vínculo / Empresa</th>
+                        <th>Grupo Destino</th>
+                        <th>Quem Marcar</th>
+                        <th style="width: 80px; text-align: center;">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="routesTableBody">
+                      <tr><td colspan="5" class="empty-state">Nenhuma regra cadastrada. O alerta usará o grupo padrão.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 4: LOGS | TESTS -->
+      <section class="tab-view" id="view-logs">
+        <div class="subtabs-bar">
+          <button type="button" class="subtab-btn active" data-log-subtab="console">📜 Logs de Execução</button>
+          <button type="button" class="subtab-btn" data-log-subtab="endpoints">🧪 Testes de Endpoints (Fontes)</button>
+        </div>
+
+        <!-- SUB-ABA 4.1: LOGS EM TEMPO REAL -->
+        <div class="subtab-view active" id="logSubtab-console">
+          <div class="section-card-header" style="margin-bottom: 12px;">
+            <div>
+              <h3>Logs de Execução em Tempo Real</h3>
+              <span class="sub-hint">Histórico completo de varredura, consultas e disparos</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="btn-action" id="btnCopyLogs" title="Copiar todos os registros para a área de transferência">📋 Copiar Todos os Logs</button>
+              <button type="button" class="btn-action" id="btnClearLogs" title="Limpar visualização do console">🗑️ Limpar Tela</button>
+            </div>
+          </div>
+          <div class="console-box" id="consoleBox">
+            <div class="console-empty">Aguardando primeiros registros de log...</div>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 4.2: TESTES DE ENDPOINTS DAS FONTES -->
+        <div class="subtab-view" id="logSubtab-endpoints">
+          <div class="section-card">
+            <div class="section-card-header">
+              <div>
+                <h3>🧪 Testes de Endpoints — Todas as Fontes de Dados</h3>
+                <span class="sub-hint">Envie requisições diretamente para cada fonte (Auth, Openview DAPI, EquipesBrCE e SDE) e inspecione o retorno bruto</span>
+              </div>
+              <button type="button" class="btn-primary" id="btnTestAllEndpoints">⚡ Testar Todas as Fontes</button>
+            </div>
+
+            <div class="endpoint-params-bar">
+              <div>
+                <label class="field-label">Polo (Openview DAPI)</label>
+                <select id="testParamPolo" class="form-input" style="width: 100%;">
+                  <option value="ATLANTICO">ATLANTICO</option>
+                  <option value="DECEN">DECEN</option>
+                  <option value="DNORT">DNORT</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Equipe (EquipesBrCE — Info / Filtro)</label>
+                <input type="text" id="testParamEquipe" class="form-input" style="width: 100%;" placeholder="Ex: EQP-CO-01A ou EQP-" />
+              </div>
+              <div>
+                <label class="field-label">Incidência / Ref. SDE (Filtro / Consulta SDE)</label>
+                <input type="text" id="testParamOrdem" class="form-input" style="width: 100%;" placeholder="Ex: 0042586299 ou BA02521204" />
+              </div>
+            </div>
+          </div>
+
+          <div class="endpoints-grid" id="endpointsGrid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
+
