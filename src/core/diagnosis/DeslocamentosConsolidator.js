@@ -124,6 +124,65 @@ function getTeamLatestActivityTimestamp(tInfo) {
   return maxTs;
 }
 
+const DEFAULT_BREAK_DURATION_MS = 60 * 60 * 1000; // 1 hora
+
+/**
+ * Calcula quantos milissegundos de intervalo (Breakstart de 1h e/ou tInfo.breaks[])
+ * se sobrepõem ao período [windowStartTs, windowEndTs], sem contar intervalos duplicados em dobro.
+ */
+function calculateBreakOverlapMs(windowStartTs, windowEndTs, tInfo) {
+  if (!tInfo || isNaN(windowStartTs) || isNaN(windowEndTs) || windowEndTs <= windowStartTs) {
+    return 0;
+  }
+
+  const intervals = [];
+  const pushInterval = (startRaw, endRaw) => {
+    const startTs = parseTimestamp(startRaw);
+    if (isNaN(startTs)) return;
+    let endTs = parseTimestamp(endRaw);
+    if (isNaN(endTs) || endTs <= startTs) {
+      endTs = startTs + DEFAULT_BREAK_DURATION_MS;
+    }
+    const ovStart = Math.max(windowStartTs, startTs);
+    const ovEnd = Math.min(windowEndTs, endTs);
+    if (ovEnd > ovStart) {
+      intervals.push([ovStart, ovEnd]);
+    }
+  };
+
+  // 1. Parâmetro Breakstart vindo de /cached ou equipesIncidencias (ex: "2026-12-01T14:01:10")
+  const rawBreakStart = tInfo.Breakstart || tInfo.BreakStart || tInfo.breakStart || null;
+  const rawBreakEnd = tInfo.Breakend || tInfo.BreakEnd || tInfo.breakEnd || null;
+  if (rawBreakStart) {
+    pushInterval(rawBreakStart, rawBreakEnd);
+  }
+
+  // 2. Lista breaks[] vinda de /api/teams/info/:equipe
+  if (Array.isArray(tInfo.breaks)) {
+    for (const b of tInfo.breaks) {
+      if (!b) continue;
+      pushInterval(b.start_raw || b.start || b.inicio || b.Breakstart, b.end_raw || b.end || b.fim || b.Breakend);
+    }
+  }
+
+  if (intervals.length === 0) return 0;
+
+  // Une intervalos sobrepostos para nunca descontar o mesmo intervalo em dobro
+  intervals.sort((a, b) => a[0] - b[0]);
+  const merged = [intervals[0]];
+  for (let i = 1; i < intervals.length; i++) {
+    const prev = merged[merged.length - 1];
+    const curr = intervals[i];
+    if (curr[0] <= prev[1]) {
+      prev[1] = Math.max(prev[1], curr[1]);
+    } else {
+      merged.push(curr);
+    }
+  }
+
+  return merged.reduce((sum, [s, e]) => sum + (e - s), 0);
+}
+
 function buildConsolidatedDeslocamentos(inc, deslocamentosM300 = [], teamsInfoMap = {}, extraContext = {}) {
   let m300List = [];
   if (Array.isArray(deslocamentosM300)) {
@@ -395,5 +454,6 @@ module.exports = {
   isOrderConcluded,
   isOrderSuperseded,
   getTeamLatestActivityTimestamp,
+  calculateBreakOverlapMs,
   buildConsolidatedDeslocamentos
 };

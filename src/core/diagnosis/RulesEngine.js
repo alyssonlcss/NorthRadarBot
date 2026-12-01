@@ -6,6 +6,7 @@ const {
   isOrderConcluded,
   isOrderSuperseded,
   getTeamLatestActivityTimestamp,
+  calculateBreakOverlapMs,
   buildConsolidatedDeslocamentos
 } = require('./DeslocamentosConsolidator');
 const {
@@ -405,9 +406,12 @@ class RulesEngine {
 
         const isActiveStage = st === '📲 Atribuída' || st === '🚚 A Caminho' || st === '🛠️ No Local';
         if (isActiveStage && !isNaN(row.lastStageTimestamp)) {
-          const elapsedMs = Date.now() - row.lastStageTimestamp;
-          if (elapsedMs >= 2 * 3600000) {
-            const diffMin = Math.round(elapsedMs / 60000);
+          const nowTs = Date.now();
+          const rawElapsedMs = nowTs - row.lastStageTimestamp;
+          const breakOverlapMs = calculateBreakOverlapMs(row.lastStageTimestamp, nowTs, tInfo);
+          const effectiveElapsedMs = Math.max(0, rawElapsedMs - breakOverlapMs);
+          if (effectiveElapsedMs >= 2 * 3600000) {
+            const diffMin = Math.round(effectiveElapsedMs / 60000);
             return { team: row.equipe, status: row.eqStatus, tempo: `${Math.floor(diffMin / 60)}h ${diffMin % 60}m` };
           }
         }

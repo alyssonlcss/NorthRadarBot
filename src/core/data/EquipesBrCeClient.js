@@ -199,6 +199,8 @@ class EquipesBrCeClient {
         shiftStart: v.ShiftStart || '-',
         shiftEnd: v.ShiftEnd || '-',
         scheduledStart: v.ScheduledStart || '-',
+        breakStart: v.Breakstart || v.BreakStart || v.breakStart || teamsInfoMap[teamName]?.breakStart || null,
+        breakEnd: v.Breakend || v.BreakEnd || v.breakEnd || teamsInfoMap[teamName]?.breakEnd || null,
         etaArrival: v.EtaArrival || '-',
         etaMin: v.EtaMin || null,
         lat: v.Latitude,
@@ -416,6 +418,8 @@ class EquipesBrCeClient {
             ...tInfo,
             team: teamName,
             filial: tInfo.filial || teamsInfoMap[teamName]?.filial || 'N/D',
+            breakStart: tInfo.Breakstart || tInfo.BreakStart || tInfo.breakStart || teamsInfoMap[teamName]?.breakStart || null,
+            breakEnd: tInfo.Breakend || tInfo.BreakEnd || tInfo.breakEnd || teamsInfoMap[teamName]?.breakEnd || null,
             incidents: rawIncidents,
             breaks: Array.isArray(tInfo.breaks) ? tInfo.breaks : []
           };
