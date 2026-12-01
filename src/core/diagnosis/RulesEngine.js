@@ -95,11 +95,15 @@ class RulesEngine {
 
     const teamStagnation = this._checkTeamStagnation(inc, teamsInfoMap, deslRows);
     if (teamStagnation) {
+      const filialSuffix = teamStagnation.filial && teamStagnation.filial !== 'N/D'
+        ? ` | ${teamStagnation.filial}`
+        : '';
       matchedRules.push({
         key: 'estagnacaoEquipe',
         label: 'Regra 1: Estagnação de Status da Equipe (> 2h)',
         teamName: teamStagnation.team,
-        detail: `Equipe ${teamStagnation.team} parada em [${teamStagnation.status}] há ${teamStagnation.tempo}`
+        filial: teamStagnation.filial || '',
+        detail: `Equipe ${teamStagnation.team} parada em [${teamStagnation.status}] há ${teamStagnation.tempo}${filialSuffix}`
       });
     }
 
@@ -412,7 +416,8 @@ class RulesEngine {
           const effectiveElapsedMs = Math.max(0, rawElapsedMs - breakOverlapMs);
           if (effectiveElapsedMs >= 2 * 3600000) {
             const diffMin = Math.round(effectiveElapsedMs / 60000);
-            return { team: row.equipe, status: row.eqStatus, tempo: `${Math.floor(diffMin / 60)}h ${diffMin % 60}m` };
+            const filial = (tInfo.filial && tInfo.filial !== 'N/D' ? tInfo.filial : '') || (row.filial && row.filial !== 'N/D' ? row.filial : '') || (inc.filial && inc.filial !== 'N/D' ? inc.filial : '');
+            return { team: row.equipe, status: row.eqStatus, tempo: `${Math.floor(diffMin / 60)}h ${diffMin % 60}m`, filial };
           }
         }
       }
@@ -437,7 +442,8 @@ class RulesEngine {
 
     const tempoStr = inc.tempoNoStatus || tInfo.tempoNoStatus;
     if (tempoStr && (tempoStr.includes('2h') || tempoStr.includes('3h') || tempoStr.includes('4h') || tempoStr.includes('5h') || tempoStr.includes('6h'))) {
-      return { team: inc.equipe, status, tempo: tempoStr };
+      const filial = (tInfo.filial && tInfo.filial !== 'N/D' ? tInfo.filial : '') || (inc.filial && inc.filial !== 'N/D' ? inc.filial : '');
+      return { team: inc.equipe, status, tempo: tempoStr, filial };
     }
     return null;
   }
