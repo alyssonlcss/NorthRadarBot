@@ -112,7 +112,8 @@ class RoutingResolver {
       }
 
       // 2. Descoberta dinâmica pelo prefixo da filial (ex: "Empresa - Polo")
-      if (filialRaw.includes('-')) {
+      // Só classifica dinamicamente como parceira se o prefixo da equipe no polos.json não for explicitamente PROPRIA
+      if (filialRaw.includes('-') && polosMatch.teamType !== 'PROPRIA') {
         const discovered = filialRaw.split('-')[0].trim();
         const normDiscovered = this._normalizeStr(discovered);
         if (
