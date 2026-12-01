@@ -172,6 +172,7 @@ function populateFormInputs(config, force = false) {
 
   routingCtrl?.renderRuleBaseMentionsTable(true, true);
   routingCtrl?.renderRouteBaseSelect();
+  routingCtrl?.renderRouteEmpresaDropdown();
   routingCtrl?.updatePolosDropdownLabel();
 }
 

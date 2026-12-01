@@ -497,7 +497,15 @@
                   </div>
                   <div id="divRouteEmpresa" style="display:none;">
                     <label>Empresa Parceira</label>
-                    <input type="text" id="inputRouteEmpresa" class="form-input" placeholder="Ex: Parceira A ou Parceira A/Parceira B" />
+                    <div class="polos-dropdown-wrap" id="empresaDropdownWrap" style="max-width: none;">
+                      <button type="button" class="polos-dropdown-trigger form-input" id="btnEmpresaDropdown" aria-expanded="false">
+                        <span id="empresaDropdownLabel">Todas as Parceiras</span>
+                        <span class="polos-dropdown-arrow">▾</span>
+                      </button>
+                      <div class="polos-dropdown-menu" id="empresaDropdownMenu">
+                        <div class="sub-hint" style="padding: 6px 8px;">Nenhuma empresa configurada em PARCEIRAS_FILIAL_KEYWORDS (.env)</div>
+                      </div>
+                    </div>
                   </div>
                   <div>
                     <label>Grupo(s) no WhatsApp (opcional, separados por vírgula)</label>

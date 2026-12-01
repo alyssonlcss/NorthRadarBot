@@ -7,7 +7,6 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     const selBase = document.getElementById('selRouteBase');
     const selType = document.getElementById('selRouteType');
     const divEmp = document.getElementById('divRouteEmpresa');
-    const inpEmp = document.getElementById('inputRouteEmpresa');
     const inpGrp = document.getElementById('inputRouteGroup');
     const inpMen = document.getElementById('inputRouteMentions');
     const btnAdd = document.getElementById('btnAddRoute');
@@ -16,7 +15,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     if (selBase) selBase.value = 'TODAS';
     if (selType) selType.value = 'TODAS';
     if (divEmp) divEmp.style.display = 'none';
-    if (inpEmp) inpEmp.value = '';
+    setSelectedEmpresas([]);
     if (inpGrp) inpGrp.value = '';
     if (inpMen) inpMen.value = '';
     if (btnAdd) {
@@ -24,6 +23,74 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
       btnAdd.style.backgroundColor = '';
     }
     if (btnCancel) btnCancel.style.display = 'none';
+  }
+
+  function getAvailableParceirasList() {
+    const set = new Map();
+    const addEmp = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean || clean.toUpperCase() === 'TODAS') return;
+      const key = clean.toLowerCase();
+      if (!set.has(key)) set.set(key, clean);
+    };
+
+    const cfgParceiras = (state.currentConfig.keywords && state.currentConfig.keywords.parceiras) || [];
+    cfgParceiras.forEach(addEmp);
+
+    const routes = (state.currentConfig.whatsapp && state.currentConfig.whatsapp.teamRouting) || [];
+    routes.forEach((r) => {
+      if (r && r.empresa && String(r.empresa).toUpperCase() !== 'TODAS') {
+        String(r.empresa).split(/[/,;|]+/).forEach(addEmp);
+      }
+    });
+
+    return [...set.values()];
+  }
+
+  function getSelectedEmpresas() {
+    const checkboxes = document.querySelectorAll('#empresaDropdownMenu input[type="checkbox"]:checked');
+    return Array.from(checkboxes).map((cb) => cb.value.trim()).filter(Boolean);
+  }
+
+  function updateEmpresaDropdownLabel() {
+    const labelEl = document.getElementById('empresaDropdownLabel');
+    if (!labelEl) return;
+    const selected = getSelectedEmpresas();
+    labelEl.textContent = selected.length > 0 ? selected.join(' / ') : 'Todas as Parceiras';
+  }
+
+  function setSelectedEmpresas(empresasList = []) {
+    const normSet = new Set(empresasList.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean));
+    document.querySelectorAll('#empresaDropdownMenu input[type="checkbox"]').forEach((cb) => {
+      cb.checked = normSet.has(cb.value.trim().toLowerCase());
+    });
+    updateEmpresaDropdownLabel();
+  }
+
+  function renderRouteEmpresaDropdown(preselected = null) {
+    const menu = document.getElementById('empresaDropdownMenu');
+    if (!menu) return;
+    const currentSelected = Array.isArray(preselected) ? preselected : getSelectedEmpresas();
+    const list = getAvailableParceirasList();
+
+    if (list.length === 0) {
+      menu.innerHTML = '<div class="sub-hint" style="padding: 6px 8px;">Configure PARCEIRAS_FILIAL_KEYWORDS no .env para listar empresas.</div>';
+      updateEmpresaDropdownLabel();
+      return;
+    }
+
+    menu.innerHTML = list.map((emp) => `
+      <label class="polos-dropdown-item">
+        <input type="checkbox" value="${escapeHtml(emp)}" />
+        <div class="polo-info"><strong>${escapeHtml(emp)}</strong></div>
+      </label>
+    `).join('');
+
+    menu.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => updateEmpresaDropdownLabel());
+    });
+
+    setSelectedEmpresas(currentSelected);
   }
 
   function getSelectedPolosList() {
@@ -269,7 +336,8 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
   document.getElementById('btnAddRoute')?.addEventListener('click', async () => {
     const base = document.getElementById('selRouteBase').value;
     const teamType = document.getElementById('selRouteType').value;
-    const empresa = document.getElementById('inputRouteEmpresa').value.trim() || 'TODAS';
+    const selectedEmpresas = getSelectedEmpresas();
+    const empresa = selectedEmpresas.length > 0 ? selectedEmpresas.join('/') : 'TODAS';
     const groupName = document.getElementById('inputRouteGroup').value.trim();
     const mentions = document.getElementById('inputRouteMentions').value.trim();
 
@@ -296,6 +364,22 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
   ['chkPoloAtlantico', 'chkPoloDecen', 'chkPoloDnort'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => saveSelectedPolos(false));
   });
+
+  const empresaDropdownWrap = document.getElementById('empresaDropdownWrap');
+  const btnEmpresaDropdown = document.getElementById('btnEmpresaDropdown');
+  if (btnEmpresaDropdown && empresaDropdownWrap) {
+    btnEmpresaDropdown.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = empresaDropdownWrap.classList.toggle('open');
+      btnEmpresaDropdown.setAttribute('aria-expanded', String(isOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (!empresaDropdownWrap.contains(e.target)) {
+        empresaDropdownWrap.classList.remove('open');
+        btnEmpresaDropdown.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
 
   const polosDropdownWrap = document.getElementById('polosDropdownWrap');
   const btnPolosDropdown = document.getElementById('btnPolosDropdown');
@@ -341,13 +425,15 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     document.getElementById('selRouteType').value = r.teamType || 'TODAS';
 
     const divEmpresa = document.getElementById('divRouteEmpresa');
-    const inputEmpresa = document.getElementById('inputRouteEmpresa');
     if (r.teamType === 'PARCEIRA') {
       divEmpresa.style.display = 'block';
-      inputEmpresa.value = (r.empresa && r.empresa !== 'TODAS') ? r.empresa : '';
+      const parsedEmpresas = (r.empresa && String(r.empresa).toUpperCase() !== 'TODAS')
+        ? String(r.empresa).split(/[/,;|]+/).map((e) => e.trim()).filter(Boolean)
+        : [];
+      renderRouteEmpresaDropdown(parsedEmpresas);
     } else {
       divEmpresa.style.display = 'none';
-      inputEmpresa.value = '';
+      setSelectedEmpresas([]);
     }
     document.getElementById('inputRouteGroup').value = r.groupName || '';
     document.getElementById('inputRouteMentions').value = r.mentions || '';
@@ -375,6 +461,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     renderRoutesTable,
     renderRuleBaseMentionsTable,
     renderRouteBaseSelect,
+    renderRouteEmpresaDropdown,
     updatePolosDropdownLabel
   };
 }
