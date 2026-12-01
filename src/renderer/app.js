@@ -293,10 +293,18 @@ function renderHistoryTable() {
   }
 
   tbody.innerHTML = alerts.slice(0, 50).map((a) => {
-    const time = a.timestamp ? new Date(a.timestamp).toLocaleTimeString('pt-BR') : '-';
+    let time = '-';
+    if (a.timestamp) {
+      const dt = new Date(a.timestamp);
+      if (!isNaN(dt.getTime())) {
+        const dd = String(dt.getDate()).padStart(2, '0');
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        time = `${dd}/${mm} ${dt.toLocaleTimeString('pt-BR')}`;
+      }
+    }
     return `
       <tr>
-        <td><strong>${time}</strong></td>
+        <td style="white-space: nowrap;"><strong>${time}</strong></td>
         <td>${escapeHtml(a.tipo)}</td>
         <td><strong>${escapeHtml(a.incidencia)}</strong></td>
         <td>${escapeHtml(a.equipe || '-')}</td>
