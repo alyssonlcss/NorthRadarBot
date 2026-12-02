@@ -273,9 +273,14 @@ ipcMain.handle('clear-logs', () => {
   return false;
 });
 
-async function probeJsonRequest(url, token) {
+async function probeJsonRequest(url, token, options = {}) {
   const headers = { Accept: 'application/json', 'User-Agent': 'NorthRadarBot-Desktop/1.0' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    if (options.sessionCookie) {
+      headers.Cookie = `mapa_session=${token}`;
+    }
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -403,10 +408,10 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
         throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
       const token = await equipesBrCeAuthClient.ensureToken();
-      const url = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached`;
-      let probe = await probeJsonRequest(url, token);
+      const url = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached?outros=true`;
+      let probe = await probeJsonRequest(url, token, { sessionCookie: true });
       if (probe.statusCode === 401) {
-        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate(), { sessionCookie: true });
       }
       if (!probe.ok) return buildHttpError(probe, url);
 
@@ -437,9 +442,9 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
       }
       const token = await equipesBrCeAuthClient.ensureToken();
       const url = `${equipesBrCeClient._baseUrl}/api/incidents`;
-      let probe = await probeJsonRequest(url, token);
+      let probe = await probeJsonRequest(url, token, { sessionCookie: true });
       if (probe.statusCode === 401) {
-        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate(), { sessionCookie: true });
       }
       if (!probe.ok) return buildHttpError(probe, url);
 
@@ -476,9 +481,9 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
       }
       const token = await equipesBrCeAuthClient.ensureToken();
       const url = `${equipesBrCeClient._baseUrl}/api/teams/info/${encodeURIComponent(cleanEquipe)}`;
-      let probe = await probeJsonRequest(url, token);
+      let probe = await probeJsonRequest(url, token, { sessionCookie: true });
       if (probe.statusCode === 401) {
-        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate());
+        probe = await probeJsonRequest(url, await equipesBrCeAuthClient.reAuthenticate(), { sessionCookie: true });
       }
       if (!probe.ok) return buildHttpError(probe, url);
 
@@ -530,11 +535,11 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
         throw new Error('EQUIPESBRCE_API não configurada no .env.');
       }
       const token = await equipesBrCeAuthClient.ensureToken();
-      const urlCached = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached`;
+      const urlCached = `${equipesBrCeClient._baseUrl}/api/teams/vehicles/cached?outros=true`;
       const urlInc = `${equipesBrCeClient._baseUrl}/api/incidents`;
       const [probeCached, probeInc] = await Promise.all([
-        probeJsonRequest(urlCached, token),
-        probeJsonRequest(urlInc, token)
+        probeJsonRequest(urlCached, token, { sessionCookie: true }),
+        probeJsonRequest(urlInc, token, { sessionCookie: true })
       ]);
       if (!probeCached.ok) return buildHttpError(probeCached, urlCached);
       if (!probeInc.ok) return buildHttpError(probeInc, urlInc);

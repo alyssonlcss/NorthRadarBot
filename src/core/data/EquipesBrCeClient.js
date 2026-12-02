@@ -5,7 +5,8 @@ const {
   isOrderMatching,
   parseAnyTimestamp,
   isOrderSuperseded,
-  findTeamsForOrder
+  findTeamsForOrder,
+  applySpecificOrderStatus
 } = require('./EquipesBrCeOrderLookup');
 
 class EquipesBrCeClient {
@@ -55,19 +56,26 @@ class EquipesBrCeClient {
     return null;
   }
 
+  _buildAuthHeaders(token) {
+    const headers = { Accept: 'application/json' };
+    if (token) {
+      headers.Cookie = `mapa_session=${token}`;
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
   async getVehiclesCached() {
     if (!this._baseUrl) return [];
     let token = await this._getAuthToken(false);
-    const url = `${this._baseUrl}/api/teams/vehicles/cached`;
+    if (!token) return [];
+    const url = `${this._baseUrl}/api/teams/vehicles/cached?outros=true`;
     try {
-      const headers = { Accept: 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      let res = await fetch(url, { method: 'GET', headers });
+      let res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
       if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
         token = await this._getAuthToken(true);
         if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-          res = await fetch(url, { method: 'GET', headers });
+          res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
         }
       }
       if (!res.ok) return [];
@@ -82,16 +90,14 @@ class EquipesBrCeClient {
   async getIncidents() {
     if (!this._baseUrl) return [];
     let token = await this._getAuthToken(false);
+    if (!token) return [];
     const url = `${this._baseUrl}/api/incidents`;
     try {
-      const headers = { Accept: 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      let res = await fetch(url, { method: 'GET', headers });
+      let res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
       if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
         token = await this._getAuthToken(true);
         if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-          res = await fetch(url, { method: 'GET', headers });
+          res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
         }
       }
       if (!res.ok) return [];
@@ -470,61 +476,7 @@ class EquipesBrCeClient {
         });
 
         if (specificOrder) {
-          // Usa o status real DA ORDEM ESPECÍFICA (não do veículo geral)
-          const st = String(specificOrder.status || '').toUpperCase().trim();
-          const libTs = this._parseAnyTimestamp(specificOrder.released_raw || specificOrder.field_complete_raw);
-          const arrTs = this._parseAnyTimestamp(specificOrder.arrival_raw);
-          const dispTs = this._parseAnyTimestamp(specificOrder.dispatched_raw);
-          const assTs = this._parseAnyTimestamp(specificOrder.assigned_raw);
-
-          // REGRA: Se algum horário de etapa anterior for maior que liberada, a equipe NÃO foi concluída!
-          const hasStageAfterLiberada = !isNaN(libTs) && (
-            (!isNaN(arrTs) && arrTs > libTs) ||
-            (!isNaN(dispTs) && dispTs > libTs) ||
-            (!isNaN(assTs) && assTs > libTs)
-          );
-
-          const isConcluded = !hasStageAfterLiberada && (
-            st.includes('CONCLU') || st.includes('FINALIZ') || !isNaN(libTs)
-          );
-
-          if (isConcluded) {
-            inc.statusEquipe = '✅ Concluída';
-            inc.tempoNoStatus = '-';
-          } else if (!isNaN(arrTs) && (!hasStageAfterLiberada || arrTs > libTs)) {
-            inc.statusEquipe = '🛠️ No Local';
-          } else if (!isNaN(dispTs) && (!hasStageAfterLiberada || dispTs > libTs)) {
-            inc.statusEquipe = '🚚 A Caminho';
-          } else if (!isNaN(assTs) && (!hasStageAfterLiberada || assTs > libTs)) {
-            inc.statusEquipe = '📲 Atribuída';
-          } else if (st === 'NO LOCAL' || specificOrder.arrival_raw) {
-            inc.statusEquipe = '🛠️ No Local';
-          } else if (st === 'A CAMINHO' || specificOrder.dispatched_raw) {
-            inc.statusEquipe = '🚚 A Caminho';
-          } else if (st === 'DESPACHADA' || st === 'ATRIBUIDA' || specificOrder.assigned_raw) {
-            inc.statusEquipe = '📲 Atribuída';
-          } else {
-            inc.statusEquipe = specificOrder.status || tInfo.status;
-          }
-
-          // Tempo na etapa da ordem específica (apenas se não estiver concluída)
-          if (inc.statusEquipe !== '✅ Concluída') {
-            let lastTs = null;
-            if (inc.statusEquipe.includes('No Local')) lastTs = specificOrder.arrival_raw;
-            else if (inc.statusEquipe.includes('A Caminho')) lastTs = specificOrder.dispatched_raw;
-            else if (inc.statusEquipe.includes('Atribuída')) lastTs = specificOrder.assigned_raw;
-            else lastTs = specificOrder.arrival_raw || specificOrder.dispatched_raw || specificOrder.assigned_raw;
-
-            if (lastTs) {
-              const parsedTs = this._parseAnyTimestamp(lastTs);
-              if (!isNaN(parsedTs)) {
-                const diffMin = Math.max(0, Math.round((Date.now() - parsedTs) / 60000));
-                const h = Math.floor(diffMin / 60);
-                const m = diffMin % 60;
-                inc.tempoNoStatus = h > 0 ? `${h}h ${m}m` : `${m}m`;
-              }
-            }
-          }
+          applySpecificOrderStatus(inc, specificOrder, tInfo);
         } else {
           // Se não houver detalhes por ordem, usa o status geral da equipe
           inc.statusEquipe = tInfo.status || inc.statusEquipe;
@@ -564,20 +516,17 @@ class EquipesBrCeClient {
     }
 
     let token = await this._getAuthToken(false);
+    if (!token) return null;
     const url = `${this._baseUrl}/api/teams/info/${encodeURIComponent(cleanTeam)}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
 
     try {
-      const headers = { Accept: 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      let res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+      let res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token), signal: controller.signal });
       if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
         token = await this._getAuthToken(true);
         if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-          res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+          res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token), signal: controller.signal });
         }
       }
       if (!res.ok) return null;
@@ -597,6 +546,8 @@ class EquipesBrCeClient {
 
   async getTeamsInfoBatch(teamNames = [], forceRefresh = false) {
     if (!this._baseUrl || !Array.isArray(teamNames) || teamNames.length === 0) return {};
+    const initialToken = await this._getAuthToken(false);
+    if (!initialToken) return {};
 
     const uniqueTeams = [...new Set(teamNames.map((t) => String(t || '').trim().toUpperCase()).filter((t) => t && t !== '-' && t !== '—'))];
     const results = {};

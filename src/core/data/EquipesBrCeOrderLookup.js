@@ -202,10 +202,68 @@ async function findTeamsForOrder(client, inciRef, incObj = null, poloHint = null
   };
 }
 
+function applySpecificOrderStatus(inc, specificOrder, tInfo) {
+  const st = String(specificOrder.status || '').toUpperCase().trim();
+  const libTs = parseAnyTimestamp(specificOrder.released_raw || specificOrder.field_complete_raw);
+  const arrTs = parseAnyTimestamp(specificOrder.arrival_raw);
+  const dispTs = parseAnyTimestamp(specificOrder.dispatched_raw);
+  const assTs = parseAnyTimestamp(specificOrder.assigned_raw);
+
+  // REGRA: Se algum horário de etapa anterior for maior que liberada, a equipe NÃO foi concluída!
+  const hasStageAfterLiberada = !isNaN(libTs) && (
+    (!isNaN(arrTs) && arrTs > libTs) ||
+    (!isNaN(dispTs) && dispTs > libTs) ||
+    (!isNaN(assTs) && assTs > libTs)
+  );
+
+  const isConcluded = !hasStageAfterLiberada && (
+    st.includes('CONCLU') || st.includes('FINALIZ') || !isNaN(libTs)
+  );
+
+  if (isConcluded) {
+    inc.statusEquipe = '✅ Concluída';
+    inc.tempoNoStatus = '-';
+    return;
+  }
+
+  if (!isNaN(arrTs) && (!hasStageAfterLiberada || arrTs > libTs)) {
+    inc.statusEquipe = '🛠️ No Local';
+  } else if (!isNaN(dispTs) && (!hasStageAfterLiberada || dispTs > libTs)) {
+    inc.statusEquipe = '🚚 A Caminho';
+  } else if (!isNaN(assTs) && (!hasStageAfterLiberada || assTs > libTs)) {
+    inc.statusEquipe = '📲 Atribuída';
+  } else if (st === 'NO LOCAL' || specificOrder.arrival_raw) {
+    inc.statusEquipe = '🛠️ No Local';
+  } else if (st === 'A CAMINHO' || specificOrder.dispatched_raw) {
+    inc.statusEquipe = '🚚 A Caminho';
+  } else if (st === 'DESPACHADA' || st === 'ATRIBUIDA' || specificOrder.assigned_raw) {
+    inc.statusEquipe = '📲 Atribuída';
+  } else {
+    inc.statusEquipe = specificOrder.status || tInfo.status;
+  }
+
+  let lastTs = null;
+  if (inc.statusEquipe.includes('No Local')) lastTs = specificOrder.arrival_raw;
+  else if (inc.statusEquipe.includes('A Caminho')) lastTs = specificOrder.dispatched_raw;
+  else if (inc.statusEquipe.includes('Atribuída')) lastTs = specificOrder.assigned_raw;
+  else lastTs = specificOrder.arrival_raw || specificOrder.dispatched_raw || specificOrder.assigned_raw;
+
+  if (lastTs) {
+    const parsedTs = parseAnyTimestamp(lastTs);
+    if (!isNaN(parsedTs)) {
+      const diffMin = Math.max(0, Math.round((Date.now() - parsedTs) / 60000));
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      inc.tempoNoStatus = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+  }
+}
+
 module.exports = {
   cleanDigits,
   isOrderMatching,
   parseAnyTimestamp,
   isOrderSuperseded,
-  findTeamsForOrder
+  findTeamsForOrder,
+  applySpecificOrderStatus
 };

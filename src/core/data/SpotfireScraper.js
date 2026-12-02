@@ -4,8 +4,8 @@ const EdgeProfileManager = require('../auth/EdgeProfileManager');
 class SpotfireScraper {
   constructor() {
     this._reportUrl = process.env.SPOTFIRE_REPORT_URL || process.env.SPOTFIRE_URL || '';
-    this._username = process.env.SPOTFIRE_USERNAME || '';
-    this._password = process.env.SPOTFIRE_PASSWORD || '';
+    this._username = process.env.CORP_EMAIL || process.env.SPOTFIRE_USERNAME || '';
+    this._password = process.env.CORP_PASSWORD || process.env.SPOTFIRE_PASSWORD || '';
     this._browser = null;
     this._page = null;
   }
