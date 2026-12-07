@@ -579,3 +579,5 @@ ipcMain.handle('test-endpoint', async (event, payload = {}) => {
   }
 });
 
+require('./shiftReportIpc').registerShiftReportIpc(ipcMain, () => alertDaemon, configStore);
+

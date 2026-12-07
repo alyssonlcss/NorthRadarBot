@@ -1,5 +1,6 @@
 const EventEmitter = require('events');
 const SdeManobrasClient = require('./data/SdeManobrasClient');
+const ShiftTeamsReporter = require('./shift/ShiftTeamsReporter');
 
 class AlertDaemon extends EventEmitter {
   constructor(configStore, openviewClient, spotfireScraper, equipesBrCeClient, rulesEngine, routingResolver, whatsappClient, sdeClient) {
@@ -12,11 +13,15 @@ class AlertDaemon extends EventEmitter {
     this._router = routingResolver;
     this._whatsapp = whatsappClient;
     this._sdeClient = sdeClient || new SdeManobrasClient(configStore);
+    this._shiftReporter = new ShiftTeamsReporter(configStore, equipesBrCeClient, spotfireScraper, whatsappClient);
     this._timer = null;
+    this._shiftTimer = null;
     this._isRunning = false;
     this._criticalIncidences = [];
     this._lastIncidenciasByOrdem = new Map();
   }
+
+  getShiftReporter() { return this._shiftReporter; }
 
   getCriticalIncidences() {
     return this._criticalIncidences || [];
@@ -40,9 +45,14 @@ class AlertDaemon extends EventEmitter {
         this._store.addLog('ERROR', `Erro no ciclo automático: ${err.message}`);
       });
     }, intervalMs);
+
+    if (!this._shiftTimer) {
+      this._shiftTimer = setInterval(() => this._shiftReporter.tick(), 30000);
+    }
   }
 
   stop() {
+    if (this._shiftTimer) { clearInterval(this._shiftTimer); this._shiftTimer = null; }
     if (this._timer) {
       clearInterval(this._timer);
       this._timer = null;
@@ -97,10 +107,11 @@ class AlertDaemon extends EventEmitter {
 
         // ── 2. FONTE: EquipesBrCE (Viaturas /cached + Detalhes de Ordens) + Produtividade M300 (Spotfire) ──
         let teamsInfoMap = {};
+        let ebData = null;
         if (this._equipesBrCe && this._equipesBrCe.isConfigured()) {
           try {
             const t0Eb = Date.now();
-            const ebData = await this._equipesBrCe.getEquipesPoloData(polo);
+            ebData = await this._equipesBrCe.getEquipesPoloData(polo);
             const elapsedEb = Date.now() - t0Eb;
 
             // Enriquecer ocorrências com equipes, filiais, status do despacho e tempos
@@ -130,6 +141,8 @@ class AlertDaemon extends EventEmitter {
             this._store.addLog('WARN', `[ProdutividadeM300] Falha ao consultar Spotfire M300: ${m300Err.message}`);
           }
         }
+
+        if (this._shiftReporter) this._shiftReporter.recordDailyOrders(polo, ebData, deslocamentosM300);
 
         // ── 3. PROCESSAMENTO: Motor de Regras e Roteamento ──
         let criticalFoundPolo = 0;

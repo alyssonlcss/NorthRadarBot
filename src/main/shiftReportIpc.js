@@ -1,0 +1,35 @@
+function registerShiftReportIpc(ipcMain, getDaemon, configStore) {
+  ipcMain.handle('shift-report-preview', async (event, { schedule, polos } = {}) => {
+    try {
+      const daemon = getDaemon();
+      const reporter = daemon && daemon.getShiftReporter();
+      if (!reporter) return { ok: false, error: 'ShiftTeamsReporter não inicializado.' };
+      const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (configStore.getConfig().polos || ['ATLANTICO']);
+      const reports = [];
+      for (const polo of targetPolos) {
+        reports.push(await reporter.collectPoloReport(polo, schedule || null, { fetchM300IfStale: false }));
+      }
+      return { ok: true, reports };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('shift-report-send-now', async (event, { schedule, polos } = {}) => {
+    try {
+      const daemon = getDaemon();
+      const reporter = daemon && daemon.getShiftReporter();
+      if (!reporter) return { ok: false, error: 'ShiftTeamsReporter não inicializado.' };
+      const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (configStore.getConfig().polos || ['ATLANTICO']);
+      const results = [];
+      for (const polo of targetPolos) {
+        results.push(await reporter.dispatchScheduleForPolo(polo, schedule || null));
+      }
+      return { ok: results.every((r) => r.ok), results };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+}
+
+module.exports = { registerShiftReportIpc };

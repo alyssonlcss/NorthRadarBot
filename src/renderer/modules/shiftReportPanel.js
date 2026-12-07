@@ -1,0 +1,400 @@
+function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
+  let localSchedules = [];
+  let localForecasts = {};
+  let isRendered = false;
+
+  function getSelectedPolos() {
+    const chkAtl = document.getElementById('chkPoloAtlantico');
+    const chkDec = document.getElementById('chkPoloDecen');
+    const chkDno = document.getElementById('chkPoloDnort');
+    if (chkAtl || chkDec || chkDno) {
+      const sel = [];
+      if (chkAtl?.checked) sel.push('ATLANTICO');
+      if (chkDec?.checked) sel.push('DECEN');
+      if (chkDno?.checked) sel.push('DNORT');
+      return sel;
+    }
+    const cfgPolos = Array.isArray(state.currentConfig.polos) ? state.currentConfig.polos : [];
+    return cfgPolos.map((p) => String(p).trim().toUpperCase()).filter(Boolean);
+  }
+
+  function getDefaultSchedules() {
+    return [
+      { id: 'turno_b', label: 'Turno B (Manhã)', time: '10:00', includeForecast: true, forecastShift: 'C' },
+      { id: 'turno_c', label: 'Turno C (Tarde)', time: '15:30', includeForecast: true, forecastShift: 'D' }
+    ];
+  }
+
+  function ensureShell() {
+    const container = document.getElementById('rulePanel-shiftReport');
+    if (!container || container.dataset.shellReady === '1') return container;
+    container.dataset.shellReady = '1';
+
+    container.innerHTML = `
+      <div class="section-card">
+        <div class="section-card-header">
+          <div>
+            <h3>📋 Regra 9: Equipes em Turno (Agendado)</h3>
+            <span class="sub-hint">Envia a quantidade de equipes disponíveis no polo e por base (Emergenciais Próprias/Parceiras + Extras atuantes no dia) + previsão do próximo turno</span>
+          </div>
+          <button type="button" class="btn-primary" id="btnSaveShiftReport">💾 Salvar Equipes em Turno</button>
+        </div>
+
+        <div style="margin-bottom: 14px;">
+          <label class="toggle-control">
+            <input type="checkbox" id="chkShiftReportEnabled" />
+            <span>Ativar envio automático nos horários configurados (1 mensagem por polo monitorado)</span>
+          </label>
+        </div>
+
+        <div class="form-row" style="gap: 12px; margin-bottom: 16px;">
+          <div style="flex: 1;">
+            <label class="field-label">Grupo / Contato no WhatsApp (opcional)</label>
+            <input type="text" id="inputShiftReportGroup" class="form-input" placeholder="Deixe em branco para usar o Grupo Padrão" />
+          </div>
+          <div style="flex: 1;">
+            <label class="field-label">Menções (opcional, separadas por vírgula)</label>
+            <input type="text" id="inputShiftReportMentions" class="form-input" placeholder="@Supervisor 1, @Coordenador" />
+          </div>
+        </div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
+            <div>
+              <h4 style="margin: 0 0 2px 0;">⏰ Envios Agendados por Dia</h4>
+              <span class="sub-hint">Defina quantas vezes ao dia será enviado, o horário de cada disparo e se inclui previsão do próximo turno</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <label class="sub-hint" for="inputShiftCount">Qtd. envios:</label>
+              <input type="number" id="inputShiftCount" class="form-input" min="1" max="10" value="2" style="width: 68px; text-align: center;" />
+              <button type="button" class="btn-secondary" id="btnAddShiftSlot">+ Horário</button>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Turno / Rótulo</th>
+                  <th style="width: 115px;">Horário</th>
+                  <th style="width: 190px;">Previsão Próximo Turno</th>
+                  <th style="width: 195px;">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="shiftSchedulesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
+          <div style="margin-bottom: 10px;">
+            <h4 style="margin: 0 0 2px 0;">🔮 Previsão de Equipes por Base (Próximo Turno)</h4>
+            <span class="sub-hint">Cadastre para cada base a quantidade de equipes Próprias e Parceiras previstas para entrar em cada turno</span>
+          </div>
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Base (Polo)</th>
+                  <th style="text-align:center;">Turno C (Próprias / Parceiras)</th>
+                  <th style="text-align:center;">Turno D (Próprias / Parceiras)</th>
+                </tr>
+              </thead>
+              <tbody id="shiftForecastsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <h4 style="margin: 0;">👁️ Pré-visualização da Mensagem</h4>
+            <span class="sub-hint" id="shiftPreviewStatus">Clique em "Prévia" em qualquer horário para visualizar a contagem real</span>
+          </div>
+          <pre id="shiftPreviewOutput" style="background: var(--bg-panel, #0f172a); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin: 0; display: none;"></pre>
+        </div>
+      </div>
+    `;
+
+    bindStaticEvents();
+    return container;
+  }
+
+  function collectSchedulesFromDom() {
+    const rows = document.querySelectorAll('#shiftSchedulesBody tr[data-idx]');
+    if (!rows.length) return localSchedules;
+    const out = [];
+    rows.forEach((tr, i) => {
+      const id = tr.dataset.id || `slot_${i + 1}`;
+      const label = tr.querySelector('.shift-label-input')?.value.trim() || `Envio ${i + 1}`;
+      const time = tr.querySelector('.shift-time-input')?.value.trim() || '10:00';
+      const forecastVal = tr.querySelector('.shift-forecast-select')?.value || '';
+      out.push({
+        id,
+        label,
+        time,
+        includeForecast: Boolean(forecastVal),
+        forecastShift: forecastVal
+      });
+    });
+    localSchedules = out;
+    return out;
+  }
+
+  function collectForecastsFromDom() {
+    const inputs = document.querySelectorAll('.shift-fc-input');
+    const result = { ...localForecasts };
+    inputs.forEach((inp) => {
+      const base = inp.dataset.base;
+      const shift = inp.dataset.shift;
+      const kind = inp.dataset.kind;
+      if (!base || !shift || !kind) return;
+      if (!result[base]) result[base] = {};
+      if (!result[base][shift]) result[base][shift] = { propria: 0, parceira: 0 };
+      result[base][shift][kind] = Math.max(0, parseInt(inp.value || '0', 10) || 0);
+    });
+    localForecasts = result;
+    return result;
+  }
+
+  function renderSchedulesTable() {
+    const tbody = document.getElementById('shiftSchedulesBody');
+    const countInp = document.getElementById('inputShiftCount');
+    if (!tbody) return;
+    if (countInp) countInp.value = String(localSchedules.length);
+
+    if (localSchedules.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Nenhum horário configurado. Clique em "+ Horário".</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = localSchedules.map((s, idx) => {
+      const fcVal = s.includeForecast && s.forecastShift ? String(s.forecastShift).toUpperCase() : '';
+      return `
+        <tr data-idx="${idx}" data-id="${escapeHtml(s.id || `slot_${idx + 1}`)}">
+          <td><input type="text" class="form-input shift-label-input" value="${escapeHtml(s.label || '')}" placeholder="Ex: Turno B (Manhã)" /></td>
+          <td><input type="time" class="form-input shift-time-input" value="${escapeHtml(s.time || '10:00')}" /></td>
+          <td>
+            <select class="form-input shift-forecast-select">
+              <option value="" ${fcVal === '' ? 'selected' : ''}>Sem previsão</option>
+              <option value="C" ${fcVal === 'C' ? 'selected' : ''}>+ Previsão Turno C</option>
+              <option value="D" ${fcVal === 'D' ? 'selected' : ''}>+ Previsão Turno D</option>
+            </select>
+          </td>
+          <td style="display: flex; gap: 6px; align-items: center;">
+            <button type="button" class="btn-secondary btn-shift-preview" data-idx="${idx}" title="Visualizar prévia">👁️ Prévia</button>
+            <button type="button" class="btn-primary btn-shift-send" data-idx="${idx}" title="Enviar agora no WhatsApp">📤</button>
+            <button type="button" class="btn-danger btn-shift-del" data-idx="${idx}" title="Remover horário">✕</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.btn-shift-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        collectSchedulesFromDom();
+        const idx = Number(btn.dataset.idx);
+        localSchedules.splice(idx, 1);
+        renderSchedulesTable();
+      });
+    });
+
+    tbody.querySelectorAll('.btn-shift-preview').forEach((btn) => {
+      btn.addEventListener('click', () => runPreviewForSlot(Number(btn.dataset.idx)));
+    });
+
+    tbody.querySelectorAll('.btn-shift-send').forEach((btn) => {
+      btn.addEventListener('click', () => runSendNowForSlot(Number(btn.dataset.idx), btn));
+    });
+  }
+
+  function renderForecastsTable() {
+    const tbody = document.getElementById('shiftForecastsBody');
+    if (!tbody) return;
+
+    if (!Array.isArray(state.polosBasesList) || state.polosBasesList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" class="empty-state">Nenhuma base encontrada no polos.json.</td></tr>';
+      return;
+    }
+
+    const selectedPolos = getSelectedPolos();
+    const filteredPolos = state.polosBasesList.filter((pg) =>
+      selectedPolos.includes(String(pg.polo || '').trim().toUpperCase())
+    );
+
+    if (filteredPolos.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" class="empty-state">Selecione ao menos um polo em "Geral" para exibir suas bases correspondentes.</td></tr>';
+      return;
+    }
+
+    const cellInputs = (baseName, shift) => {
+      const entry = (localForecasts[baseName] && localForecasts[baseName][shift]) || { propria: 0, parceira: 0 };
+      return `
+        <div style="display:flex; gap:4px; justify-content:center; align-items:center;">
+          <input type="number" min="0" max="99" class="form-input shift-fc-input" style="width:52px; text-align:center; padding:4px;" title="Próprias Turno ${shift}" data-base="${escapeHtml(baseName)}" data-shift="${shift}" data-kind="propria" value="${Number(entry.propria || 0)}" />
+          <span class="sub-hint">/</span>
+          <input type="number" min="0" max="99" class="form-input shift-fc-input" style="width:52px; text-align:center; padding:4px;" title="Parceiras Turno ${shift}" data-base="${escapeHtml(baseName)}" data-shift="${shift}" data-kind="parceira" value="${Number(entry.parceira || 0)}" />
+        </div>
+      `;
+    };
+
+    const rowsHtml = [];
+    for (const poloGroup of filteredPolos) {
+      const poloName = poloGroup.polo || 'POLO';
+      rowsHtml.push(`<tr class="polo-group-row"><td colspan="3"><strong>🌐 POLO ${escapeHtml(poloName)}</strong></td></tr>`);
+      for (const baseObj of (poloGroup.bases || [])) {
+        const baseName = baseObj.name;
+        rowsHtml.push(`
+          <tr>
+            <td><strong>${escapeHtml(baseName)}</strong></td>
+            <td>${cellInputs(baseName, 'C')}</td>
+            <td>${cellInputs(baseName, 'D')}</td>
+          </tr>
+        `);
+      }
+    }
+
+    tbody.innerHTML = rowsHtml.join('');
+  }
+
+  async function saveShiftReportConfig(silent = false) {
+    collectSchedulesFromDom();
+    collectForecastsFromDom();
+    const enabled = Boolean(document.getElementById('chkShiftReportEnabled')?.checked);
+    const groupName = document.getElementById('inputShiftReportGroup')?.value.trim() || '';
+    const mentions = document.getElementById('inputShiftReportMentions')?.value.trim() || '';
+
+    state.currentConfig.shiftReport = {
+      enabled,
+      groupName,
+      mentions,
+      schedules: localSchedules,
+      forecasts: localForecasts
+    };
+
+    const res = await ipcRenderer.invoke('save-config', state.currentConfig);
+    if (res && res.config) state.currentConfig = res.config;
+
+    if (!silent) {
+      const btn = document.getElementById('btnSaveShiftReport');
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = '✅ Salvo!';
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+      }
+    }
+  }
+
+  async function runPreviewForSlot(idx) {
+    await saveShiftReportConfig(true);
+    const sched = localSchedules[idx];
+    const statusEl = document.getElementById('shiftPreviewStatus');
+    const outEl = document.getElementById('shiftPreviewOutput');
+    if (statusEl) statusEl.textContent = '⏳ Calculando equipes em turno...';
+    if (outEl) { outEl.style.display = 'block'; outEl.textContent = 'Carregando dados em tempo real...'; }
+
+    const res = await ipcRenderer.invoke('shift-report-preview', { schedule: sched, polos: getSelectedPolos() });
+    if (!res || !res.ok) {
+      if (statusEl) statusEl.textContent = `❌ Erro: ${(res && res.error) || 'falha ao gerar prévia'}`;
+      if (outEl) outEl.textContent = (res && res.error) || 'Erro desconhecido';
+      return;
+    }
+
+    const texts = (res.reports || []).map((r) => r.messageText).join('\n\n════════════════════════════\n\n');
+    if (statusEl) statusEl.textContent = `✅ Prévia gerada (${res.reports.length} polo(s))`;
+    if (outEl) outEl.textContent = texts || 'Nenhum polo encontrado.';
+  }
+
+  async function runSendNowForSlot(idx, btn) {
+    await saveShiftReportConfig(true);
+    const sched = localSchedules[idx];
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳';
+    try {
+      const res = await ipcRenderer.invoke('shift-report-send-now', { schedule: sched, polos: getSelectedPolos() });
+      const statusEl = document.getElementById('shiftPreviewStatus');
+      if (res && res.ok) {
+        if (statusEl) statusEl.textContent = `✅ Enviado com sucesso para ${res.results.length} polo(s)!`;
+      } else {
+        const err = (res && res.error) || (res?.results?.find((r) => !r.ok)?.error) || 'Falha no envio';
+        if (statusEl) statusEl.textContent = `⚠️ ${err}`;
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  }
+
+  function bindStaticEvents() {
+    document.getElementById('btnSaveShiftReport')?.addEventListener('click', () => saveShiftReportConfig(false));
+
+    document.getElementById('btnAddShiftSlot')?.addEventListener('click', () => {
+      collectSchedulesFromDom();
+      const nextNum = localSchedules.length + 1;
+      localSchedules.push({
+        id: `slot_${Date.now()}`,
+        label: `Envio ${nextNum}`,
+        time: '12:00',
+        includeForecast: false,
+        forecastShift: ''
+      });
+      renderSchedulesTable();
+    });
+
+    document.getElementById('inputShiftCount')?.addEventListener('change', (e) => {
+      collectSchedulesFromDom();
+      const target = Math.max(1, Math.min(10, parseInt(e.target.value || '1', 10) || 1));
+      while (localSchedules.length < target) {
+        localSchedules.push({
+          id: `slot_${Date.now()}_${localSchedules.length}`,
+          label: `Envio ${localSchedules.length + 1}`,
+          time: '12:00',
+          includeForecast: false,
+          forecastShift: ''
+        });
+      }
+      if (localSchedules.length > target) {
+        localSchedules = localSchedules.slice(0, target);
+      }
+      renderSchedulesTable();
+    });
+
+    ['chkPoloAtlantico', 'chkPoloDecen', 'chkPoloDnort'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        collectForecastsFromDom();
+        renderForecastsTable();
+      });
+    });
+  }
+
+  function populate(config) {
+    ensureShell();
+    const sr = (config && config.shiftReport) || {};
+    const chk = document.getElementById('chkShiftReportEnabled');
+    const grp = document.getElementById('inputShiftReportGroup');
+    const men = document.getElementById('inputShiftReportMentions');
+    if (chk) chk.checked = Boolean(sr.enabled);
+    if (grp) grp.value = sr.groupName || '';
+    if (men) men.value = sr.mentions || '';
+
+    localSchedules = Array.isArray(sr.schedules) && sr.schedules.length > 0
+      ? sr.schedules.map((s) => ({ ...s }))
+      : getDefaultSchedules();
+    localForecasts = sr.forecasts ? JSON.parse(JSON.stringify(sr.forecasts)) : {};
+
+    renderSchedulesTable();
+    renderForecastsTable();
+    isRendered = true;
+  }
+
+  return {
+    populate,
+    refreshForecastBases: () => {
+      if (!isRendered) return;
+      collectForecastsFromDom();
+      renderForecastsTable();
+    }
+  };
+}
+
+module.exports = { initShiftReportPanel };

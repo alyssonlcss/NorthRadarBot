@@ -1,0 +1,451 @@
+const fs = require('fs');
+const path = require('path');
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getTodayKey(now = new Date()) {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+function formatDateTimeBr(now = new Date()) {
+  return `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} às ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+}
+
+function parseTimeToMinutes(hhmm) {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+class ShiftTeamsReporter {
+  constructor(configStore, equipesBrCeClient, spotfireScraper, whatsappClient, polosFilePath) {
+    this._store = configStore;
+    this._equipesBrCe = equipesBrCeClient;
+    this._spotfire = spotfireScraper;
+    this._whatsapp = whatsappClient;
+    this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
+    this._polosConfig = this._loadPolosConfig();
+    this._lastM300ByPolo = new Map();
+    this._ticking = false;
+  }
+
+  _loadPolosConfig() {
+    try {
+      if (fs.existsSync(this._polosPath)) {
+        return JSON.parse(fs.readFileSync(this._polosPath, 'utf8'));
+      }
+    } catch (err) {
+      console.warn('[ShiftTeamsReporter] Erro ao carregar polos.json:', err.message);
+    }
+    return { polos: [] };
+  }
+
+  _getPoloConfig(poloName) {
+    const norm = String(poloName || '').trim().toUpperCase();
+    const list = (this._polosConfig && Array.isArray(this._polosConfig.polos)) ? this._polosConfig.polos : [];
+    return list.find((p) => String(p.name || '').trim().toUpperCase() === norm) || null;
+  }
+
+  _getAllExtraTags(poloObj) {
+    const tags = new Set();
+    if (poloObj && poloObj.extraTeamTags && typeof poloObj.extraTeamTags === 'object') {
+      Object.values(poloObj.extraTeamTags).forEach((t) => {
+        if (t) tags.add(String(t).trim().toUpperCase());
+      });
+    }
+    if (tags.size === 0 && this._polosConfig && Array.isArray(this._polosConfig.polos)) {
+      this._polosConfig.polos.forEach((p) => {
+        if (p && p.extraTeamTags && typeof p.extraTeamTags === 'object') {
+          Object.values(p.extraTeamTags).forEach((t) => {
+            if (t) tags.add(String(t).trim().toUpperCase());
+          });
+        }
+      });
+    }
+    return [...tags];
+  }
+
+  _classifyTeam(teamNameRaw, filialRaw, poloObj, extraTags, keywords) {
+    const teamName = String(teamNameRaw || '').trim().toUpperCase();
+    const filial = String(filialRaw || '').trim().toUpperCase();
+    if (!teamName || !poloObj) return null;
+
+    const bases = Array.isArray(poloObj.bases) ? poloObj.bases : [];
+    let matchedBase = null;
+    let matchedByOther = false;
+
+    for (const base of bases) {
+      const otherList = Array.isArray(base.otherTeams) ? base.otherTeams : [];
+      if (otherList.some((p) => teamName.includes(String(p).trim().toUpperCase()))) {
+        matchedBase = base;
+        matchedByOther = true;
+        break;
+      }
+      const emergList = Array.isArray(base.emergencyTeams) ? base.emergencyTeams : [];
+      if (emergList.some((p) => teamName.includes(String(p).trim().toUpperCase()))) {
+        matchedBase = base;
+        break;
+      }
+    }
+
+    if (!matchedBase) return null;
+
+    const hasExtraTag = extraTags.some((tag) => teamName.includes(tag));
+    const isExtra = matchedByOther || hasExtraTag;
+
+    let ownership = 'parceira';
+    const propPatterns = Array.isArray(matchedBase.propria) ? matchedBase.propria : [];
+    const parcPatterns = Array.isArray(matchedBase.parceira) ? matchedBase.parceira : [];
+
+    if (propPatterns.some((p) => teamName.includes(String(p).trim().toUpperCase()))) {
+      ownership = 'propria';
+    } else if (parcPatterns.some((p) => teamName.includes(String(p).trim().toUpperCase()))) {
+      ownership = 'parceira';
+    } else if (filial && keywords) {
+      const propKw = Array.isArray(keywords.propria) ? keywords.propria : [];
+      const parcKw = Array.isArray(keywords.parceiras) ? keywords.parceiras : [];
+      if (propKw.some((k) => filial.includes(String(k).trim().toUpperCase()))) {
+        ownership = 'propria';
+      } else if (parcKw.some((k) => filial.includes(String(k).trim().toUpperCase()))) {
+        ownership = 'parceira';
+      }
+    }
+
+    return {
+      team: teamName,
+      baseName: matchedBase.name,
+      category: isExtra ? 'extra' : 'emergency',
+      ownership
+    };
+  }
+
+  /**
+   * Registra no cache diário (YYYY-MM-DD) toda equipe que teve pelo menos 1 incidência/ordem
+   * via /equipesIncidencias (fonte principal) ou M300 Spotfire (complementar).
+   */
+  recordDailyOrders(poloName, ebData = null, deslocamentosM300 = []) {
+    const polo = String(poloName || '').trim().toUpperCase();
+    if (!polo) return;
+
+    if (Array.isArray(deslocamentosM300) && deslocamentosM300.length > 0) {
+      this._lastM300ByPolo.set(polo, { fetchedAt: Date.now(), rows: deslocamentosM300 });
+    }
+
+    const today = getTodayKey();
+    const teamsWithOrders = new Set();
+
+    const items = (ebData && (ebData.items || ebData.poloVehicles || ebData.allVehicles)) || [];
+    for (const v of items) {
+      if (!v || !v.Team) continue;
+      const hasInc = Boolean(v.Incident) || (Array.isArray(v.Incidents) && v.Incidents.length > 0);
+      if (hasInc) {
+        teamsWithOrders.add(String(v.Team).trim().toUpperCase());
+      }
+    }
+
+    const incidents = (ebData && Array.isArray(ebData.incidents)) ? ebData.incidents : [];
+    for (const inc of incidents) {
+      if (inc && Array.isArray(inc.CREWS)) {
+        for (const crew of inc.CREWS) {
+          if (crew) teamsWithOrders.add(String(crew).trim().toUpperCase());
+        }
+      }
+    }
+
+    const tMap = (ebData && ebData.teamsInfoMap) || {};
+    for (const [tName, tInfo] of Object.entries(tMap)) {
+      if (tInfo && Array.isArray(tInfo.incidents) && tInfo.incidents.length > 0) {
+        teamsWithOrders.add(String(tName).trim().toUpperCase());
+      }
+    }
+
+    for (const row of (deslocamentosM300 || [])) {
+      const eq = String((row && (row.equipe || row.team || row.Equipe)) || '').trim().toUpperCase();
+      if (!eq || eq === '-' || eq === '—') continue;
+      const hasActivity = Boolean(
+        row.acionada || row.emDeslocamento || row.noLocal || row.liberada || row.eqStatus || row.ordem
+      );
+      if (hasActivity) {
+        teamsWithOrders.add(eq);
+      }
+    }
+
+    if (teamsWithOrders.size > 0 && this._store && typeof this._store.recordShiftDailyTeamsWithOrders === 'function') {
+      this._store.recordShiftDailyTeamsWithOrders(today, polo, [...teamsWithOrders]);
+    }
+  }
+
+  async collectPoloReport(poloName, scheduleItem = null, options = {}) {
+    const polo = String(poloName || '').trim().toUpperCase();
+    const cfg = this._store.getConfig();
+    const poloObj = this._getPoloConfig(polo);
+    if (!poloObj) {
+      throw new Error(`Polo "${polo}" não encontrado no polos.json.`);
+    }
+
+    let merged = options.mergedData || null;
+    if (!merged && this._equipesBrCe && this._equipesBrCe.isConfigured()) {
+      merged = await this._equipesBrCe.getEquipesIncidencias(polo);
+    }
+
+    let m300Rows = options.deslocamentosM300 || null;
+    if (!m300Rows) {
+      const cachedM300 = this._lastM300ByPolo.get(polo);
+      if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
+        m300Rows = cachedM300.rows;
+      } else if (options.fetchM300IfStale && this._spotfire && this._spotfire.isConfigured()) {
+        m300Rows = await this._spotfire.getDeslocamentos(polo).catch(() => []);
+      } else {
+        m300Rows = cachedM300 ? cachedM300.rows : [];
+      }
+    }
+
+    const ebData = {
+      items: (merged && Array.isArray(merged.items)) ? merged.items : [],
+      incidents: (merged && Array.isArray(merged.incidents)) ? merged.incidents : [],
+      teamsInfoMap: (this._equipesBrCe && typeof this._equipesBrCe.getGlobalTeamsInfoMap === 'function')
+        ? this._equipesBrCe.getGlobalTeamsInfoMap()
+        : {}
+    };
+
+    this.recordDailyOrders(polo, ebData, m300Rows);
+
+    const today = getTodayKey();
+    const dailyOrderedSet = new Set(
+      (this._store && typeof this._store.getShiftDailyTeamsWithOrders === 'function')
+        ? this._store.getShiftDailyTeamsWithOrders(today, polo)
+        : []
+    );
+
+    const extraTags = this._getAllExtraTags(poloObj);
+    const keywords = cfg.keywords || { propria: [], parceiras: [] };
+
+    const basesMap = new Map();
+    for (const base of (poloObj.bases || [])) {
+      basesMap.set(base.name, {
+        baseName: base.name,
+        emergencyPropria: new Set(),
+        emergencyParceira: new Set(),
+        extrasActive: new Set()
+      });
+    }
+
+    const seenTeams = new Set();
+    for (const v of ebData.items) {
+      if (!v || !v.Team) continue;
+      const cls = this._classifyTeam(v.Team, v.Filial, poloObj, extraTags, keywords);
+      if (!cls || seenTeams.has(cls.team)) continue;
+      seenTeams.add(cls.team);
+
+      const bucket = basesMap.get(cls.baseName);
+      if (!bucket) continue;
+
+      if (cls.category === 'emergency') {
+        if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
+        else bucket.emergencyParceira.add(cls.team);
+      } else if (dailyOrderedSet.has(cls.team)) {
+        bucket.extrasActive.add(cls.team);
+      }
+    }
+
+    // Também inclui equipes extras que atuaram hoje (via M300 ou ciclo anterior), mesmo que já não estejam ativas no /cached agora
+    for (const teamName of dailyOrderedSet) {
+      if (seenTeams.has(teamName)) continue;
+      const cls = this._classifyTeam(teamName, '', poloObj, extraTags, keywords);
+      if (!cls || cls.category !== 'extra') continue;
+      const bucket = basesMap.get(cls.baseName);
+      if (bucket) {
+        bucket.extrasActive.add(cls.team);
+        seenTeams.add(cls.team);
+      }
+    }
+
+    const basesSummary = [];
+    let totalEmergPropria = 0;
+    let totalEmergParceira = 0;
+    let totalExtras = 0;
+
+    for (const bucket of basesMap.values()) {
+      const ep = bucket.emergencyPropria.size;
+      const et = bucket.emergencyParceira.size;
+      const ex = bucket.extrasActive.size;
+      totalEmergPropria += ep;
+      totalEmergParceira += et;
+      totalExtras += ex;
+
+      basesSummary.push({
+        baseName: bucket.baseName,
+        emergencyTotal: ep + et,
+        emergencyPropria: ep,
+        emergencyParceira: et,
+        extrasTotal: ex,
+        extrasTeams: [...bucket.extrasActive]
+      });
+    }
+
+    let forecast = null;
+    const includeForecast = Boolean(scheduleItem && scheduleItem.includeForecast && scheduleItem.forecastShift);
+    if (includeForecast) {
+      const shiftKey = String(scheduleItem.forecastShift).trim().toUpperCase();
+      const allForecasts = (cfg.shiftReport && cfg.shiftReport.forecasts) || {};
+      const forecastBases = [];
+      let fPropTotal = 0;
+      let fParcTotal = 0;
+
+      for (const base of (poloObj.bases || [])) {
+        const entry = (allForecasts[base.name] && allForecasts[base.name][shiftKey]) || { propria: 0, parceira: 0 };
+        const p = Math.max(0, Number(entry.propria || 0));
+        const t = Math.max(0, Number(entry.parceira || 0));
+        fPropTotal += p;
+        fParcTotal += t;
+        forecastBases.push({ baseName: base.name, propria: p, parceira: t, total: p + t });
+      }
+
+      forecast = {
+        shift: shiftKey,
+        totalPropria: fPropTotal,
+        totalParceira: fParcTotal,
+        total: fPropTotal + fParcTotal,
+        bases: forecastBases
+      };
+    }
+
+    const report = {
+      polo,
+      generatedAt: new Date().toISOString(),
+      generatedAtLabel: formatDateTimeBr(new Date()),
+      schedule: scheduleItem || { id: 'manual', label: 'Tempo Real', time: '' },
+      realtime: {
+        emergencyTotal: totalEmergPropria + totalEmergParceira,
+        emergencyPropria: totalEmergPropria,
+        emergencyParceira: totalEmergParceira,
+        extrasTotal: totalExtras,
+        bases: basesSummary
+      },
+      forecast
+    };
+
+    report.messageText = this.formatWhatsAppMessage(report);
+    return report;
+  }
+
+  formatWhatsAppMessage(report) {
+    const schedLabel = (report.schedule && report.schedule.label) ? report.schedule.label : 'Equipes em Turno';
+    const rt = report.realtime;
+
+    const lines = [
+      `📋 *EQUIPES EM TURNO — POLO ${report.polo}*`,
+      `🕐 *${schedLabel}* | ${report.generatedAtLabel}`,
+      '',
+      '📊 *TEMPO REAL (AGORA)*',
+      `• *Total Polo:* Emerg: *${rt.emergencyTotal}* (${rt.emergencyPropria} Próprias / ${rt.emergencyParceira} Parceiras) | Extras: *${rt.extrasTotal}*`,
+      '────────────────────'
+    ];
+
+    for (const b of rt.bases) {
+      lines.push(`• *${b.baseName}:* Emerg: ${b.emergencyTotal} (${b.emergencyPropria} Próprias / ${b.emergencyParceira} Parceiras) | Extras: ${b.extrasTotal}`);
+    }
+
+    if (report.forecast) {
+      const fc = report.forecast;
+      lines.push('');
+      lines.push(`🔮 *PREVISÃO — TURNO ${fc.shift}*`);
+      lines.push(`• *Total Previsto:* *${fc.total}* (${fc.totalPropria} Próprias / ${fc.totalParceira} Parceiras)`);
+      lines.push('────────────────────');
+      for (const b of fc.bases) {
+        lines.push(`• *${b.baseName}:* ${b.total} (${b.propria} Próprias / ${b.parceira} Parceiras)`);
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
+    const cfg = this._store.getConfig();
+    const sr = cfg.shiftReport || {};
+    const groupName = String(sr.groupName || (cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
+    const mentions = String(sr.mentions || '')
+      .split(/[,;\n]+/)
+      .map((m) => m.trim().replace(/^@+/, ''))
+      .filter(Boolean);
+
+    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true });
+
+    const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
+    if (waStatus !== 'READY') {
+      const msg = `WhatsApp desconectado (Status: ${waStatus}).`;
+      this._store.addLog('WARN', `⚠️ [Equipes em Turno] Envio cancelado para Polo ${report.polo}: ${msg}`);
+      return { ok: false, error: msg, report };
+    }
+
+    const res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
+    if (res && res.success) {
+      const label = scheduleItem ? `${scheduleItem.label || scheduleItem.id} (${scheduleItem.time || 'manual'})` : 'Manual';
+      this._store.addLog('SUCCESS', `✅ [Equipes em Turno] Polo ${report.polo} (${label}) enviado para [${groupName}].`);
+      this._store.recordSentAlert({
+        tipo: 'shiftReport',
+        incidencia: `TURNO-${report.polo}-${scheduleItem ? (scheduleItem.time || 'MANUAL') : 'MANUAL'}`,
+        equipe: label,
+        base: `Polo ${report.polo}`,
+        group: groupName,
+        mentions: mentions.join(', '),
+        preview: report.messageText.substring(0, 180)
+      });
+      return { ok: true, groupName, report };
+    }
+
+    const errMsg = (res && res.error) || 'Falha desconhecida ao enviar mensagem.';
+    this._store.addLog('ERROR', `❌ [Equipes em Turno] Erro ao enviar Polo ${report.polo} para [${groupName}]: ${errMsg}`);
+    return { ok: false, error: errMsg, report };
+  }
+
+  async tick() {
+    if (this._ticking) return;
+    this._ticking = true;
+    try {
+      const cfg = this._store.getConfig();
+      if (!cfg.robotActive) return;
+      const sr = cfg.shiftReport || {};
+      if (!sr.enabled) return;
+
+      const schedules = Array.isArray(sr.schedules) ? sr.schedules : [];
+      if (schedules.length === 0) return;
+
+      const now = new Date();
+      const todayKey = getTodayKey(now);
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const polos = (Array.isArray(cfg.polos) && cfg.polos.length > 0) ? cfg.polos : ['ATLANTICO'];
+
+      for (const sched of schedules) {
+        if (!sched || !sched.time) continue;
+        const targetMin = parseTimeToMinutes(sched.time);
+        if (targetMin === null) continue;
+        // Janela de disparo: minuto exato até +2 min (evita perder por pequeno atraso de timer)
+        if (nowMin < targetMin || nowMin > targetMin + 2) continue;
+
+        for (const polo of polos) {
+          const dispatchKey = `${todayKey}|${sched.id || sched.label || 'slot'}|${sched.time}|${polo}`;
+          if (this._store.hasShiftReportDispatched(dispatchKey)) continue;
+
+          // Marca antes do envio para evitar duplicidade em concorrência
+          this._store.markShiftReportDispatched(dispatchKey);
+          const result = await this.dispatchScheduleForPolo(polo, sched);
+          if (!result.ok) {
+            this._store.addLog('WARN', `[Equipes em Turno] Disparo agendado (${sched.time}) Polo ${polo} falhou: ${result.error}`);
+          }
+        }
+      }
+    } catch (err) {
+      this._store.addLog('ERROR', `[Equipes em Turno] Erro no agendador: ${err.message}`);
+    } finally {
+      this._ticking = false;
+    }
+  }
+}
+
+module.exports = ShiftTeamsReporter;

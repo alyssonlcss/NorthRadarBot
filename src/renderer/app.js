@@ -2,6 +2,7 @@ const { ipcRenderer } = require('electron');
 const { initEndpointsTestPanel } = require('./modules/endpointsTestPanel');
 const { initCriticalPanel } = require('./modules/criticalPanel');
 const { initRoutingPanel } = require('./modules/routingPanel');
+const { initShiftReportPanel } = require('./modules/shiftReportPanel');
 
 const state = {
   currentConfig: {},
@@ -15,6 +16,7 @@ const state = {
 
 let routingCtrl = null;
 let criticalCtrl = null;
+let shiftReportCtrl = null;
 
 function escapeHtml(text) {
   const div = document.createElement('div');
@@ -25,6 +27,7 @@ function escapeHtml(text) {
 document.addEventListener('DOMContentLoaded', async () => {
   setupTabs();
   routingCtrl = initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics });
+  shiftReportCtrl = initShiftReportPanel({ ipcRenderer, state, escapeHtml });
   criticalCtrl = initCriticalPanel({ ipcRenderer, state, escapeHtml });
   initEndpointsTestPanel({ ipcRenderer, escapeHtml });
   setupCoreListeners();
@@ -174,6 +177,7 @@ function populateFormInputs(config, force = false) {
   routingCtrl?.renderRouteBaseSelect();
   routingCtrl?.renderRouteEmpresaDropdown();
   routingCtrl?.updatePolosDropdownLabel();
+  shiftReportCtrl?.populate(config);
 }
 
 async function refreshState() {

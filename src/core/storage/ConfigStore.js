@@ -73,7 +73,21 @@ class ConfigStore {
       keywords: {
         propria: this._parseEnvList(process.env.PROPRIA_FILIAL_KEYWORDS),
         parceiras: this._parseEnvList(process.env.PARCEIRAS_FILIAL_KEYWORDS)
-      }
+      },
+      shiftReport: this._defaultShiftReport()
+    };
+  }
+
+  _defaultShiftReport() {
+    return {
+      enabled: false,
+      groupName: '',
+      mentions: '',
+      schedules: [
+        { id: 'turno_b', label: 'Turno B (Manhã)', time: '10:00', includeForecast: true, forecastShift: 'C' },
+        { id: 'turno_c', label: 'Turno C (Tarde)', time: '15:30', includeForecast: true, forecastShift: 'D' }
+      ],
+      forecasts: {}
     };
   }
 
@@ -96,6 +110,15 @@ class ConfigStore {
       parsed.whatsapp.mentionsByRuleBase = {
         previsaoExpirada: { ...(currByRuleBase.previsaoExpirada || {}) },
         sla2Recurso: { ...(currByRuleBase.sla2Recurso || {}) }
+      };
+      const defShift = this._defaultShiftReport();
+      const curShift = parsed.shiftReport || {};
+      parsed.shiftReport = {
+        enabled: Boolean(curShift.enabled),
+        groupName: typeof curShift.groupName === 'string' ? curShift.groupName : '',
+        mentions: typeof curShift.mentions === 'string' ? curShift.mentions : '',
+        schedules: Array.isArray(curShift.schedules) ? curShift.schedules : defShift.schedules,
+        forecasts: (curShift.forecasts && typeof curShift.forecasts === 'object') ? curShift.forecasts : {}
       };
       return parsed;
     } catch (err) {
@@ -135,7 +158,20 @@ class ConfigStore {
             ...((current.whatsapp && current.whatsapp.criticalInquiry) || { autoSend: false, groupName: '', mentions: '' }),
             ...((newConfig.whatsapp && newConfig.whatsapp.criticalInquiry) || {})
           }
-        }
+        },
+        shiftReport: newConfig.shiftReport
+          ? {
+              ...(current.shiftReport || this._defaultShiftReport()),
+              ...newConfig.shiftReport,
+              schedules: Array.isArray(newConfig.shiftReport.schedules)
+                ? newConfig.shiftReport.schedules
+                : ((current.shiftReport && current.shiftReport.schedules) || this._defaultShiftReport().schedules),
+              forecasts: {
+                ...((current.shiftReport && current.shiftReport.forecasts) || {}),
+                ...((newConfig.shiftReport && newConfig.shiftReport.forecasts) || {})
+              }
+            }
+          : (current.shiftReport || this._defaultShiftReport())
       };
       fs.writeFileSync(this._configFile, JSON.stringify(merged, null, 2), 'utf8');
       return merged;
@@ -231,6 +267,67 @@ class ConfigStore {
     } catch (err) {
       console.error('[ConfigStore] Erro ao limpar logs:', err);
       return false;
+    }
+  }
+
+  recordShiftDailyTeamsWithOrders(dateKey, polo, teamNames = []) {
+    try {
+      const hist = this.getHistory();
+      const cache = hist.shiftDailyOrders && hist.shiftDailyOrders.date === dateKey
+        ? hist.shiftDailyOrders
+        : { date: dateKey, byPolo: {} };
+      const pKey = String(polo || '').trim().toUpperCase();
+      const existing = new Set(Array.isArray(cache.byPolo[pKey]) ? cache.byPolo[pKey] : []);
+      let changed = hist.shiftDailyOrders?.date !== dateKey;
+      for (const t of teamNames) {
+        const clean = String(t || '').trim().toUpperCase();
+        if (clean && !existing.has(clean)) {
+          existing.add(clean);
+          changed = true;
+        }
+      }
+      if (changed) {
+        cache.byPolo[pKey] = [...existing];
+        hist.shiftDailyOrders = cache;
+        fs.writeFileSync(this._historyFile, JSON.stringify(hist, null, 2), 'utf8');
+      }
+    } catch (err) {
+      console.error('[ConfigStore] Erro ao gravar shiftDailyOrders:', err);
+    }
+  }
+
+  getShiftDailyTeamsWithOrders(dateKey, polo) {
+    try {
+      const hist = this.getHistory();
+      if (!hist.shiftDailyOrders || hist.shiftDailyOrders.date !== dateKey) return [];
+      const pKey = String(polo || '').trim().toUpperCase();
+      return Array.isArray(hist.shiftDailyOrders.byPolo?.[pKey]) ? hist.shiftDailyOrders.byPolo[pKey] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  hasShiftReportDispatched(dispatchKey) {
+    try {
+      const hist = this.getHistory();
+      const list = Array.isArray(hist.shiftDispatchedKeys) ? hist.shiftDispatchedKeys : [];
+      return list.includes(dispatchKey);
+    } catch {
+      return false;
+    }
+  }
+
+  markShiftReportDispatched(dispatchKey) {
+    try {
+      const hist = this.getHistory();
+      const list = Array.isArray(hist.shiftDispatchedKeys) ? hist.shiftDispatchedKeys : [];
+      if (!list.includes(dispatchKey)) {
+        list.unshift(dispatchKey);
+        hist.shiftDispatchedKeys = list.slice(0, 200);
+        fs.writeFileSync(this._historyFile, JSON.stringify(hist, null, 2), 'utf8');
+      }
+    } catch (err) {
+      console.error('[ConfigStore] Erro ao marcar shiftDispatchedKeys:', err);
     }
   }
 }
