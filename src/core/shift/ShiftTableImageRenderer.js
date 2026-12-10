@@ -39,7 +39,7 @@ function buildShiftReportHtml(report) {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    width: 720px;
+    width: 760px;
     background: #0b1220;
     color: #e2e8f0;
     font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
@@ -48,8 +48,8 @@ function buildShiftReportHtml(report) {
   .card {
     background: linear-gradient(180deg, #111c33 0%, #0f172a 100%);
     border: 1px solid #26344d;
-    border-radius: 14px;
-    padding: 20px 22px;
+    border-radius: 16px;
+    padding: 24px 26px;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
   .header {
@@ -57,75 +57,77 @@ function buildShiftReportHtml(report) {
     justify-content: space-between;
     align-items: flex-start;
     border-bottom: 1px solid #23314a;
-    padding-bottom: 14px;
-    margin-bottom: 16px;
+    padding-bottom: 16px;
+    margin-bottom: 18px;
   }
   .title {
-    font-size: 19px;
+    font-size: 26px;
     font-weight: 800;
     color: #f8fafc;
     letter-spacing: 0.3px;
   }
   .subtitle {
-    margin-top: 4px;
-    font-size: 13px;
+    margin-top: 6px;
+    font-size: 16px;
     color: #94a3b8;
   }
   .pill-polo {
     background: rgba(59, 130, 246, 0.18);
     border: 1px solid rgba(59, 130, 246, 0.45);
     color: #60a5fa;
-    padding: 5px 12px;
+    padding: 7px 16px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 800;
     letter-spacing: 0.6px;
+    white-space: nowrap;
   }
   .kpi-row {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 18px;
+    gap: 12px;
+    margin-bottom: 20px;
   }
   .kpi {
     background: #16233d;
     border: 1px solid #263654;
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-radius: 12px;
+    padding: 13px 15px;
   }
   .kpi-label {
-    font-size: 11px;
+    font-size: 13.5px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: #94a3b8;
     font-weight: 700;
   }
   .kpi-val {
-    font-size: 22px;
+    font-size: 32px;
     font-weight: 800;
-    margin-top: 2px;
+    margin-top: 4px;
+    line-height: 1.1;
   }
   .kpi-sub {
-    font-size: 11.5px;
+    font-size: 14px;
     color: #94a3b8;
-    margin-top: 2px;
+    margin-top: 4px;
   }
   .val-total { color: #38bdf8; }
   .val-emerg { color: #34d399; }
   .val-extra { color: #fbbf24; }
-  .section { margin-top: 14px; }
+  .section { margin-top: 16px; }
   .section-title {
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 800;
     letter-spacing: 0.4px;
     color: #38bdf8;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
   .section-title.forecast { color: #c084fc; }
   table {
     width: 100%;
     border-collapse: collapse;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
     background: #0f1a2e;
     border: 1px solid #23314a;
@@ -133,24 +135,24 @@ function buildShiftReportHtml(report) {
   thead th {
     background: #1a2946;
     color: #cbd5e1;
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.4px;
-    padding: 9px 10px;
+    padding: 12px 10px;
     border-bottom: 1px solid #2b3c5c;
   }
   tbody td {
-    padding: 9px 10px;
-    font-size: 13.5px;
+    padding: 12px 10px;
+    font-size: 18px;
     border-bottom: 1px solid #1b2942;
     color: #e2e8f0;
   }
   tbody tr:nth-child(even) { background: rgba(30, 41, 59, 0.35); }
   tfoot td {
     background: #172540;
-    padding: 10px;
-    font-size: 13.5px;
+    padding: 13px 10px;
+    font-size: 18px;
     font-weight: 800;
     color: #f8fafc;
     border-top: 2px solid #334a70;
@@ -161,10 +163,10 @@ function buildShiftReportHtml(report) {
   .col-emerg { color: #34d399; font-weight: 700; }
   .col-extra { color: #fbbf24; font-weight: 700; }
   .footer {
-    margin-top: 14px;
+    margin-top: 16px;
     display: flex;
     justify-content: space-between;
-    font-size: 11px;
+    font-size: 13px;
     color: #64748b;
   }
 </style>
@@ -251,7 +253,7 @@ async function renderShiftReportPng(report) {
 
   const html = buildShiftReportHtml(report);
   const win = new BrowserWindow({
-    width: 720,
+    width: 760,
     height: 820,
     show: false,
     frame: false,
@@ -272,10 +274,10 @@ async function renderShiftReportPng(report) {
       'Math.ceil(document.body.getBoundingClientRect().height)'
     );
     const safeHeight = Math.max(260, Math.min(1800, Number(contentHeight) || 600));
-    win.setContentSize(720, safeHeight);
+    win.setContentSize(760, safeHeight);
     await new Promise((r) => setTimeout(r, 80));
 
-    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width: 720, height: safeHeight });
+    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width: 760, height: safeHeight });
     const buffer = nativeImg.toPNG();
     if (!buffer || buffer.length === 0) return null;
     return {
