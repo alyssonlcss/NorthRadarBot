@@ -3,6 +3,7 @@ const { initEndpointsTestPanel } = require('./modules/endpointsTestPanel');
 const { initCriticalPanel } = require('./modules/criticalPanel');
 const { initRoutingPanel } = require('./modules/routingPanel');
 const { initShiftReportPanel } = require('./modules/shiftReportPanel');
+const { initSourcesConfigPanel } = require('./modules/sourcesConfigPanel');
 
 const state = {
   currentConfig: {},
@@ -17,6 +18,7 @@ const state = {
 let routingCtrl = null;
 let criticalCtrl = null;
 let shiftReportCtrl = null;
+let sourcesCtrl = null;
 
 function escapeHtml(text) {
   const div = document.createElement('div');
@@ -28,6 +30,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupTabs();
   routingCtrl = initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics });
   shiftReportCtrl = initShiftReportPanel({ ipcRenderer, state, escapeHtml });
+  sourcesCtrl = initSourcesConfigPanel({ ipcRenderer, state });
   criticalCtrl = initCriticalPanel({ ipcRenderer, state, escapeHtml });
   initEndpointsTestPanel({ ipcRenderer, escapeHtml });
   setupCoreListeners();
@@ -178,6 +181,7 @@ function populateFormInputs(config, force = false) {
   routingCtrl?.renderRouteEmpresaDropdown();
   routingCtrl?.updatePolosDropdownLabel();
   shiftReportCtrl?.populate(config);
+  sourcesCtrl?.renderAll();
 }
 
 async function refreshState() {

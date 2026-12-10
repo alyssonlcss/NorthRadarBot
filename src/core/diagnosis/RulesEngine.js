@@ -14,6 +14,10 @@ const {
   buildCriticalInquiryDossier,
   formatCriticalInquiryMessage
 } = require('./CriticalInquiryEvaluator');
+const {
+  getEffectiveSourcesForRule,
+  ruleUsesSource
+} = require('../config/DataSourcesConfig');
 
 class RulesEngine {
   constructor(routingResolver, configStore) {
@@ -21,15 +25,37 @@ class RulesEngine {
     this._store = configStore;
   }
 
-  evaluateIncidence(inc, teamsInfoMap = {}, deslocamentosM300 = [], baseMetrics = {}) {
+  evaluateIncidence(inc, teamsInfoMap = {}, deslocamentosM300 = [], baseMetrics = {}, configOverride = null) {
     const m300 = Array.isArray(deslocamentosM300) ? deslocamentosM300 : [];
     const bMetrics = (!Array.isArray(deslocamentosM300) && typeof deslocamentosM300 === 'object') ? deslocamentosM300 : baseMetrics;
+    const cfg = configOverride || (this._store && typeof this._store.getConfig === 'function' ? this._store.getConfig() : {});
+
+    const canUse = (ruleKey, sourceKey) => ruleUsesSource(cfg, ruleKey, sourceKey);
+    const hasSources = (ruleKey) => getEffectiveSourcesForRule(cfg, ruleKey).length > 0;
+
+    // Cache local de deslocamentos consolidados por combinação de fontes (equipesBrCe / m300)
+    const deslCache = new Map();
+    const getDeslForRule = (ruleKey) => {
+      const useEb = canUse(ruleKey, 'equipesBrCe');
+      const useM300 = canUse(ruleKey, 'm300');
+      const cacheKey = `${useEb ? 1 : 0}_${useM300 ? 1 : 0}`;
+      if (!deslCache.has(cacheKey)) {
+        deslCache.set(
+          cacheKey,
+          this.buildConsolidatedDeslocamentos(inc, useM300 ? m300 : [], useEb ? teamsInfoMap : {})
+        );
+      }
+      return {
+        deslRows: deslCache.get(cacheKey),
+        ruleTeamsMap: useEb ? teamsInfoMap : {}
+      };
+    };
 
     const matchedRules = [];
     const isProg = this._isProgramada(inc);
 
     if (isProg) {
-      if (this._isPrevisaoExpirada(inc)) {
+      if (canUse('previsaoExpirada', 'openview') && this._isPrevisaoExpirada(inc)) {
         matchedRules.push({
           key: 'previsaoExpirada',
           label: 'Regra 4: Previsão de Atendimento Expirada',
@@ -39,7 +65,6 @@ class RulesEngine {
       return matchedRules;
     }
 
-    const deslRows = this.buildConsolidatedDeslocamentos(inc, m300, teamsInfoMap);
     const isDT = String(inc.ordem || '').toUpperCase().startsWith('DT');
     const duracaoH = this._parseHours(inc.duracao);
     const clientes = Number(inc.clientes || 0);
@@ -47,7 +72,7 @@ class RulesEngine {
 
     const isReincidente = inc.reincidente === true || String(inc.reincidente).toLowerCase() === 'true';
     const validPe = this.extractValidPontoEletrico(inc);
-    if (!isDT && isReincidente && validPe) {
+    if (canUse('reincidente', 'openview') && !isDT && isReincidente && validPe) {
       const al = inc.alimentador || '-';
       matchedRules.push({
         key: 'reincidente',
@@ -56,7 +81,7 @@ class RulesEngine {
       });
     }
 
-    if (!isDT && duracaoH >= 18) {
+    if (canUse('duracao18h', 'openview') && !isDT && duracaoH >= 18) {
       matchedRules.push({
         key: 'duracao18h',
         label: 'Regra 7: Duração >= 18h',
@@ -64,7 +89,7 @@ class RulesEngine {
       });
     }
 
-    if (!isDT && chi >= 1000) {
+    if (canUse('chi1000', 'openview') && !isDT && chi >= 1000) {
       matchedRules.push({
         key: 'chi1000',
         label: 'Regra 6: Impacto CHI >= 1.000',
@@ -72,7 +97,7 @@ class RulesEngine {
       });
     }
 
-    if (!isDT && clientes >= 100) {
+    if (canUse('clientes100', 'openview') && !isDT && clientes >= 100) {
       matchedRules.push({
         key: 'clientes100',
         label: 'Regra 5: Clientes Afetados >= 100',
@@ -80,31 +105,40 @@ class RulesEngine {
       });
     }
 
-    const slaStatus = this._checkSla2Recurso(inc, deslRows);
-    if (slaStatus) {
-      matchedRules.push({ key: 'sla2Recurso', label: slaStatus.label, detail: slaStatus.detail });
+    if (hasSources('sla2Recurso')) {
+      const { deslRows: slaDesl } = getDeslForRule('sla2Recurso');
+      const slaStatus = this._checkSla2Recurso(inc, slaDesl);
+      if (slaStatus) {
+        matchedRules.push({ key: 'sla2Recurso', label: slaStatus.label, detail: slaStatus.detail });
+      }
     }
 
-    if (this._checkFaltaDespacho(inc, bMetrics, deslRows)) {
-      matchedRules.push({
-        key: 'faltaDespacho',
-        label: 'Regra 2: Inércia de Despacho (> 2h sem equipe)',
-        detail: 'Mais de 2 horas sem equipe atribuída com alto impacto'
-      });
+    if (hasSources('faltaDespacho')) {
+      const { deslRows: faltaDesl } = getDeslForRule('faltaDespacho');
+      if (this._checkFaltaDespacho(inc, bMetrics, faltaDesl)) {
+        matchedRules.push({
+          key: 'faltaDespacho',
+          label: 'Regra 2: Inércia de Despacho (> 2h sem equipe)',
+          detail: 'Mais de 2 horas sem equipe atribuída com alto impacto'
+        });
+      }
     }
 
-    const teamStagnation = this._checkTeamStagnation(inc, teamsInfoMap, deslRows);
-    if (teamStagnation) {
-      const filialSuffix = teamStagnation.filial && teamStagnation.filial !== 'N/D'
-        ? ` | ${teamStagnation.filial}`
-        : '';
-      matchedRules.push({
-        key: 'estagnacaoEquipe',
-        label: 'Regra 1: Estagnação de Status da Equipe (> 2h)',
-        teamName: teamStagnation.team,
-        filial: teamStagnation.filial || '',
-        detail: `Equipe ${teamStagnation.team} parada em [${teamStagnation.status}] há ${teamStagnation.tempo}${filialSuffix}`
-      });
+    if (hasSources('estagnacaoEquipe')) {
+      const { deslRows: estDesl, ruleTeamsMap: estTeamsMap } = getDeslForRule('estagnacaoEquipe');
+      const teamStagnation = this._checkTeamStagnation(inc, estTeamsMap, estDesl);
+      if (teamStagnation) {
+        const filialSuffix = teamStagnation.filial && teamStagnation.filial !== 'N/D'
+          ? ` | ${teamStagnation.filial}`
+          : '';
+        matchedRules.push({
+          key: 'estagnacaoEquipe',
+          label: 'Regra 1: Estagnação de Status da Equipe (> 2h)',
+          teamName: teamStagnation.team,
+          filial: teamStagnation.filial || '',
+          detail: `Equipe ${teamStagnation.team} parada em [${teamStagnation.status}] há ${teamStagnation.tempo}${filialSuffix}`
+        });
+      }
     }
 
     const RULE_PRIORITY = {

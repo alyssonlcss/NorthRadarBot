@@ -1,6 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const {
+  createDefaultSourcesConfig,
+  normalizeSourcesConfig,
+  isSourceGloballyEnabled
+} = require('../config/DataSourcesConfig');
 
 class ConfigStore {
   constructor(appDataPath) {
@@ -74,6 +79,7 @@ class ConfigStore {
         propria: this._parseEnvList(process.env.PROPRIA_FILIAL_KEYWORDS),
         parceiras: this._parseEnvList(process.env.PARCEIRAS_FILIAL_KEYWORDS)
       },
+      sources: createDefaultSourcesConfig(),
       shiftReport: this._defaultShiftReport()
     };
   }
@@ -120,10 +126,15 @@ class ConfigStore {
         schedules: Array.isArray(curShift.schedules) ? curShift.schedules : defShift.schedules,
         forecasts: (curShift.forecasts && typeof curShift.forecasts === 'object') ? curShift.forecasts : {}
       };
+      parsed.sources = normalizeSourcesConfig(parsed.sources);
       return parsed;
     } catch (err) {
       return this._defaultConfig();
     }
+  }
+
+  isSourceEnabled(sourceKey) {
+    return isSourceGloballyEnabled(this.getConfig(), sourceKey);
   }
 
   saveConfig(newConfig) {
@@ -159,6 +170,18 @@ class ConfigStore {
             ...((newConfig.whatsapp && newConfig.whatsapp.criticalInquiry) || {})
           }
         },
+        sources: newConfig.sources
+          ? normalizeSourcesConfig({
+              enabled: {
+                ...((current.sources && current.sources.enabled) || {}),
+                ...((newConfig.sources && newConfig.sources.enabled) || {})
+              },
+              byRule: {
+                ...((current.sources && current.sources.byRule) || {}),
+                ...((newConfig.sources && newConfig.sources.byRule) || {})
+              }
+            })
+          : normalizeSourcesConfig(current.sources),
         shiftReport: newConfig.shiftReport
           ? {
               ...(current.shiftReport || this._defaultShiftReport()),

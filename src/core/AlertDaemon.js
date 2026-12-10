@@ -1,6 +1,8 @@
 const EventEmitter = require('events');
 const SdeManobrasClient = require('./data/SdeManobrasClient');
+const CycleDataCollector = require('./data/CycleDataCollector');
 const ShiftTeamsReporter = require('./shift/ShiftTeamsReporter');
+const { ruleUsesSource, isSourceGloballyEnabled } = require('./config/DataSourcesConfig');
 
 class AlertDaemon extends EventEmitter {
   constructor(configStore, openviewClient, spotfireScraper, equipesBrCeClient, rulesEngine, routingResolver, whatsappClient, sdeClient) {
@@ -13,6 +15,13 @@ class AlertDaemon extends EventEmitter {
     this._router = routingResolver;
     this._whatsapp = whatsappClient;
     this._sdeClient = sdeClient || new SdeManobrasClient(configStore);
+    this._collector = new CycleDataCollector({
+      configStore,
+      openviewClient,
+      equipesBrCeClient,
+      spotfireScraper,
+      sdeClient: this._sdeClient
+    });
     this._shiftReporter = new ShiftTeamsReporter(configStore, equipesBrCeClient, spotfireScraper, whatsappClient);
     this._timer = null;
     this._shiftTimer = null;
@@ -77,75 +86,35 @@ class AlertDaemon extends EventEmitter {
     try {
       this.emit('cycle:start');
       const polos = (Array.isArray(cfg.polos) && cfg.polos.length > 0) ? cfg.polos : ['ATLANTICO', 'DECEN', 'DNORT'];
+      const cycleCtx = this._collector.beginCycle(cfg);
+      const activeSourcesLabel = [...cycleCtx.requiredSources].join(', ') || 'nenhuma';
 
-      this._store.addLog('INFO', `▶ [Ciclo #${this._cycleCount}] Iniciando varredura | Polos: [${polos.join(', ')}]`);
+      this._store.addLog('INFO', `▶ [Ciclo #${this._cycleCount}] Iniciando varredura | Polos: [${polos.join(', ')}] | Fontes ativas: [${activeSourcesLabel}]`);
 
       let totalIncidenciasGeral = 0;
       let totalAlertasDisparados = 0;
       const cycleCriticalIncidences = [];
 
       for (const polo of polos) {
-        // ── 1. FONTE: Openview DAPI ──
-        let incidencias = [];
-        try {
-          const t0Openview = Date.now();
-          incidencias = await this._openview.getIncidencias(polo);
-          const elapsedOpenview = Date.now() - t0Openview;
+        // Coleta unificada por polo (1 request por método da fonte no ciclo; sem login em fontes desativadas)
+        const {
+          incidencias,
+          ebData,
+          teamsInfoMap,
+          deslocamentosM300
+        } = await this._collector.collectPolo(cycleCtx, polo);
 
-          if (incidencias.length > 0) {
-            this._store.addLog('INFO', `[Openview DAPI] Polo ${polo}: ${incidencias.length} ocorrências recebidas (${elapsedOpenview}ms).`);
-          } else {
-            this._store.addLog('INFO', `[Openview DAPI] Polo ${polo}: 0 ocorrências ativas encontradas (${elapsedOpenview}ms).`);
-          }
-        } catch (err) {
-          this._store.addLog('WARN', `[Openview DAPI] Erro ao consultar polo ${polo}: ${err.message}`);
-          continue;
-        }
+        if (this._shiftReporter) this._shiftReporter.recordDailyOrders(polo, ebData, deslocamentosM300);
 
         totalIncidenciasGeral += incidencias.length;
         if (!Array.isArray(incidencias) || incidencias.length === 0) continue;
 
-        // ── 2. FONTE: EquipesBrCE (Viaturas /cached + Detalhes de Ordens) + Produtividade M300 (Spotfire) ──
-        let teamsInfoMap = {};
-        let ebData = null;
-        if (this._equipesBrCe && this._equipesBrCe.isConfigured()) {
-          try {
-            const t0Eb = Date.now();
-            ebData = await this._equipesBrCe.getEquipesPoloData(polo);
-            const elapsedEb = Date.now() - t0Eb;
-
-            // Enriquecer ocorrências com equipes, filiais, status do despacho e tempos
-            const enrichedCount = await this._equipesBrCe.enrichIncidencias(incidencias, ebData);
-            teamsInfoMap = ebData.teamsInfoMap || {};
-
-            this._store.addLog(
-              'INFO',
-              `[EquipesBrCE] Polo ${polo}: ${ebData.poloVehicles?.length || 0} viaturas ativas no polo | ${enrichedCount} ocorrências vinculadas a equipes (${elapsedEb}ms).`
-            );
-          } catch (ebErr) {
-            this._store.addLog('WARN', `[EquipesBrCE] Falha ao enriquecer equipes: ${ebErr.message}`);
-          }
-        }
-
-        let deslocamentosM300 = [];
-        if (this._spotfire && this._spotfire.isConfigured()) {
-          try {
-            const t0M300 = Date.now();
-            deslocamentosM300 = await this._spotfire.getDeslocamentos(polo);
-            const elapsedM300 = Date.now() - t0M300;
-            this._store.addLog(
-              'INFO',
-              `[ProdutividadeM300] Polo ${polo}: ${deslocamentosM300.length} registro(s) de deslocamento extraídos (${elapsedM300}ms).`
-            );
-          } catch (m300Err) {
-            this._store.addLog('WARN', `[ProdutividadeM300] Falha ao consultar Spotfire M300: ${m300Err.message}`);
-          }
-        }
-
-        if (this._shiftReporter) this._shiftReporter.recordDailyOrders(polo, ebData, deslocamentosM300);
-
         // ── 3. PROCESSAMENTO: Motor de Regras e Roteamento ──
         let criticalFoundPolo = 0;
+        const critUsesEb = ruleUsesSource(cfg, 'criticalInquiry', 'equipesBrCe');
+        const critUsesM300 = ruleUsesSource(cfg, 'criticalInquiry', 'm300');
+        const critUsesSde = ruleUsesSource(cfg, 'criticalInquiry', 'sde');
+        const critUsesOpenview = ruleUsesSource(cfg, 'criticalInquiry', 'openview');
 
         for (const inc of incidencias) {
           if (inc && inc.ordem) {
@@ -155,64 +124,71 @@ class AlertDaemon extends EventEmitter {
           }
 
           // ── 3.A. AVALIAÇÃO DE INCIDÊNCIAS CRÍTICAS (APURAÇÃO OPERACIONAL / COLETA DE INFORMAÇÕES) ──
-          try {
-            const critEval = this._engine.evaluateCriticalInquiry(inc, teamsInfoMap);
-            if (critEval && critEval.isCritical) {
-              const sdeDetails = await this._sdeClient.getIncidenceDetails(inc.ordem);
-              const sdeAnalysis = this._sdeClient.analyzeManeuvers(sdeDetails, true, inc.clientes);
-              const firstTeamName = (critEval.firstCompletedTeam && critEval.firstCompletedTeam.equipe) || inc.equipe || '';
-              const critTarget = this._router.resolveCriticalInquiryTarget(inc, firstTeamName, teamsInfoMap);
-              const dossier = this._engine.buildCriticalInquiryDossier(inc, teamsInfoMap, sdeDetails, sdeAnalysis);
-              const messageText = this._engine.formatCriticalInquiryMessage(inc, dossier, critTarget, teamsInfoMap);
-              const inCooldown = this._store.isAlertInCooldown(inc.ordem, 'criticalInquiry', 180);
+          if (critUsesOpenview) {
+            try {
+              const critTeamsMap = critUsesEb ? teamsInfoMap : {};
+              const critDesl = this._engine.buildConsolidatedDeslocamentos(
+                inc,
+                critUsesM300 ? deslocamentosM300 : [],
+                critTeamsMap
+              );
+              const critEval = this._engine.evaluateCriticalInquiry(inc, critTeamsMap, critDesl);
+              if (critEval && critEval.isCritical) {
+                const sdeDetails = critUsesSde ? await this._collector.getSdeForOrdem(cycleCtx, inc.ordem) : null;
+                const sdeAnalysis = sdeDetails ? this._sdeClient.analyzeManeuvers(sdeDetails, true, inc.clientes) : null;
+                const firstTeamName = (critEval.firstCompletedTeam && critEval.firstCompletedTeam.equipe) || inc.equipe || '';
+                const critTarget = this._router.resolveCriticalInquiryTarget(inc, firstTeamName, critTeamsMap);
+                const dossier = this._engine.buildCriticalInquiryDossier(inc, critTeamsMap, sdeDetails, sdeAnalysis);
+                const messageText = this._engine.formatCriticalInquiryMessage(inc, dossier, critTarget, critTeamsMap);
+                const inCooldown = this._store.isAlertInCooldown(inc.ordem, 'criticalInquiry', 180);
 
-              const critEntry = {
-                ordem: inc.ordem,
-                polo: inc.polo || polo,
-                base: dossier.baseName,
-                conjunto: dossier.conjuntoName,
-                tensao: inc.tensao || inc.nivelTensao || 'MT',
-                estado: inc.estado || 'ACTIVO',
-                clientes: dossier.clientes,
-                fecClients: dossier.fecClients,
-                chi: dossier.chi,
-                duracao: dossier.duracao,
-                dataInicio: dossier.dataInicio,
-                virouDia: dossier.virouDia,
-                causa: dossier.causaSde,
-                observacao: dossier.observacao,
-                teamAudits: dossier.teamAudits,
-                postReleaseNowFormatted: dossier.postReleaseNowFormatted,
-                hasSecondTeam: dossier.hasSecondTeam,
-                sdeAnalysis,
-                questions: dossier.questions,
-                target: critTarget,
-                messageText,
-                sentInCooldown: inCooldown,
-                updatedAt: new Date().toISOString()
-              };
+                const critEntry = {
+                  ordem: inc.ordem,
+                  polo: inc.polo || polo,
+                  base: dossier.baseName,
+                  conjunto: dossier.conjuntoName,
+                  tensao: inc.tensao || inc.nivelTensao || 'MT',
+                  estado: inc.estado || 'ACTIVO',
+                  clientes: dossier.clientes,
+                  fecClients: dossier.fecClients,
+                  chi: dossier.chi,
+                  duracao: dossier.duracao,
+                  dataInicio: dossier.dataInicio,
+                  virouDia: dossier.virouDia,
+                  causa: dossier.causaSde,
+                  observacao: dossier.observacao,
+                  teamAudits: dossier.teamAudits,
+                  postReleaseNowFormatted: dossier.postReleaseNowFormatted,
+                  hasSecondTeam: dossier.hasSecondTeam,
+                  sdeAnalysis,
+                  questions: dossier.questions,
+                  target: critTarget,
+                  messageText,
+                  sentInCooldown: inCooldown,
+                  updatedAt: new Date().toISOString()
+                };
 
-              cycleCriticalIncidences.push(critEntry);
+                cycleCriticalIncidences.push(critEntry);
 
-              // Se o toggle de envio automático da aba Crítica estiver ativo e não estiver em cooldown
-              const autoSendCrit = Boolean(cfg.whatsapp && cfg.whatsapp.criticalInquiry && cfg.whatsapp.criticalInquiry.autoSend);
-              const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
+                const autoSendCrit = Boolean(cfg.whatsapp && cfg.whatsapp.criticalInquiry && cfg.whatsapp.criticalInquiry.autoSend);
+                const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
 
-              if (autoSendCrit && !inCooldown) {
-                if (waStatus === 'READY') {
-                  await this.dispatchCriticalInquiryEntry(critEntry, { isAuto: true });
-                  critEntry.sentInCooldown = true;
-                  totalAlertasDisparados++;
-                } else {
-                  this._store.addLog('WARN', `⚠️ [Apuração Crítica] Auto-envio pendente para Inc. ${inc.ordem}: WhatsApp desconectado (${waStatus}).`);
+                if (autoSendCrit && !inCooldown) {
+                  if (waStatus === 'READY') {
+                    await this.dispatchCriticalInquiryEntry(critEntry, { isAuto: true });
+                    critEntry.sentInCooldown = true;
+                    totalAlertasDisparados++;
+                  } else {
+                    this._store.addLog('WARN', `⚠️ [Apuração Crítica] Auto-envio pendente para Inc. ${inc.ordem}: WhatsApp desconectado (${waStatus}).`);
+                  }
                 }
               }
+            } catch (critErr) {
+              this._store.addLog('WARN', `[Apuração Crítica] Erro ao processar dossiê da Inc. ${inc.ordem}: ${critErr.message}`);
             }
-          } catch (critErr) {
-            this._store.addLog('WARN', `[Apuração Crítica] Erro ao processar dossiê da Inc. ${inc.ordem}: ${critErr.message}`);
           }
 
-          const matchedRules = this._engine.evaluateIncidence(inc, teamsInfoMap, deslocamentosM300);
+          const matchedRules = this._engine.evaluateIncidence(inc, teamsInfoMap, deslocamentosM300, {}, cfg);
           if (!matchedRules || matchedRules.length === 0) continue;
 
           // 1. Filtra regras que não estejam em cooldown
@@ -463,13 +439,15 @@ class AlertDaemon extends EventEmitter {
     );
     if (existing) return existing;
 
-    // 1. Consulta detalhes e manobras no SDE (SAC_Detalhe_Inci.asp)
-    const sdeDetails = await this._sdeClient.getIncidenceDetails(cleanRef, true);
+    const cfg = this._store.getConfig();
+    // 1. Consulta detalhes e manobras no SDE (SAC_Detalhe_Inci.asp) se fonte ativa
+    const sdeDetails = isSourceGloballyEnabled(cfg, 'sde')
+      ? await this._sdeClient.getIncidenceDetails(cleanRef, true)
+      : null;
 
-    // 2. Procura a incidência no cache recente do Openview (ou consulta Openview se necessário)
+    // 2. Procura a incidência no cache recente do Openview (ou consulta Openview se fonte ativa)
     let opvInc = this._lastIncidenciasByOrdem.get(cleanRef) || this._lastIncidenciasByOrdem.get(normRef) || null;
-    if (!opvInc && this._openview) {
-      const cfg = this._store.getConfig();
+    if (!opvInc && this._openview && isSourceGloballyEnabled(cfg, 'openview')) {
       const configuredPolos = (Array.isArray(cfg.polos) && cfg.polos.length > 0) ? cfg.polos : ['ATLANTICO', 'DECEN', 'DNORT'];
       const polosToTry = [...new Set([
         ...(sdeDetails && sdeDetails.dep ? [sdeDetails.dep.toUpperCase()] : []),
@@ -513,9 +491,9 @@ class AlertDaemon extends EventEmitter {
     const resolvedBase = this._router.resolveBaseByAlimentador(firstAlim);
     const targetPolo = (opvInc && opvInc.polo) || (sdeDetails && sdeDetails.dep) || (resolvedBase && resolvedBase.polo) || 'ATLANTICO';
 
-    // 3. Busca TODAS as equipes vinculadas à incidência no EquipesBrCE
+    // 3. Busca TODAS as equipes vinculadas à incidência no EquipesBrCE (se fonte ativa)
     let teamsInfoMap = {};
-    if (this._equipesBrCe && this._equipesBrCe.isConfigured()) {
+    if (this._equipesBrCe && this._equipesBrCe.isConfigured() && isSourceGloballyEnabled(cfg, 'equipesBrCe')) {
       try {
         const incHint = opvInc || {
           observacao: (sdeDetails && sdeDetails.observacao) || '',

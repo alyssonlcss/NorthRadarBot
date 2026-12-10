@@ -8,6 +8,17 @@ const {
   findTeamsForOrder,
   applySpecificOrderStatus
 } = require('./EquipesBrCeOrderLookup');
+const {
+  buildMergedEquipesIncidencias,
+  buildPoloDataFromRaw
+} = require('./EquipesBrCeMerge');
+
+function resolveDefaultCatalogTtlMs() {
+  const envTtl = parseInt(process.env.EQUIPESBRCE_GLOBAL_CACHE_TTL_MS || '', 10);
+  if (Number.isFinite(envTtl) && envTtl >= 15000) return envTtl;
+  const cycleMin = Number(process.env.CYCLE_MINUTES || 3);
+  return Math.max(15000, cycleMin * 60 * 1000 - 10000);
+}
 
 class EquipesBrCeClient {
   constructor(authClient, polosFilePath) {
@@ -16,11 +27,15 @@ class EquipesBrCeClient {
     this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
     this._polosConfig = null;
     this._teamInfoCache = new Map();
-    this._teamInfoTtlMs = 90 * 1000; // 90s cache por equipe
+    this._teamInfoTtlMs = 90 * 1000;
     this._globalTeamsInfoMap = {};
     this._lastVehicles = [];
     this._lastIncidents = [];
+    this._lastExtras = [];
     this._lastCatalogFetchAt = 0;
+    this._rawCacheTtlMs = resolveDefaultCatalogTtlMs();
+    this._rawCache = { ts: 0, vehicles: [], incidents: [], extras: [], extrasOk: false };
+    this._rawInflight = null;
     this._loadPolosConfig();
   }
 
@@ -38,11 +53,23 @@ class EquipesBrCeClient {
     }
   }
 
+  isSourceEnabled() {
+    if (this._auth && typeof this._auth.isSourceEnabled === 'function') {
+      return this._auth.isSourceEnabled();
+    }
+    return true;
+  }
+
   isConfigured() {
     return Boolean(this._baseUrl);
   }
 
+  invalidateRawCache() {
+    this._rawCache.ts = 0;
+  }
+
   async _getAuthToken(forceRefresh = false) {
+    if (!this.isSourceEnabled()) return null;
     if (!this._auth) return null;
     if (forceRefresh && typeof this._auth.reAuthenticate === 'function') {
       return this._auth.reAuthenticate().catch(() => null);
@@ -65,11 +92,11 @@ class EquipesBrCeClient {
     return headers;
   }
 
-  async getVehiclesCached() {
-    if (!this._baseUrl) return [];
-    let token = await this._getAuthToken(false);
-    if (!token) return [];
-    const url = `${this._baseUrl}/api/teams/vehicles/cached?outros=true`;
+  async _fetchJsonEndpoint(endpointPath, label, tokenOverride = null) {
+    if (!this._baseUrl || !this.isSourceEnabled()) return null;
+    let token = tokenOverride || await this._getAuthToken(false);
+    if (!token) return null;
+    const url = `${this._baseUrl}${endpointPath}`;
     try {
       let res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
       if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
@@ -78,35 +105,88 @@ class EquipesBrCeClient {
           res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
         }
       }
-      if (!res.ok) return [];
-      const json = await res.json();
-      return Array.isArray(json) ? json : (Array.isArray(json.vehicles) ? json.vehicles : []);
+      if (!res.ok) return null;
+      return await res.json();
     } catch (err) {
-      console.warn(`[EquipesBrCeClient] Erro ao buscar vehicles/cached: ${err.message}`);
-      return [];
+      console.warn(`[EquipesBrCeClient] Erro ao buscar ${label}: ${err.message}`);
+      return null;
     }
   }
 
-  async getIncidents() {
-    if (!this._baseUrl) return [];
-    let token = await this._getAuthToken(false);
-    if (!token) return [];
-    const url = `${this._baseUrl}/api/incidents`;
-    try {
-      let res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
-      if (res.status === 401 && this._auth && typeof this._auth.reAuthenticate === 'function') {
-        token = await this._getAuthToken(true);
-        if (token) {
-          res = await fetch(url, { method: 'GET', headers: this._buildAuthHeaders(token) });
-        }
-      }
-      if (!res.ok) return [];
-      const json = await res.json();
-      return Array.isArray(json) ? json : (Array.isArray(json.incidents) ? json.incidents : []);
-    } catch (err) {
-      console.warn(`[EquipesBrCeClient] Erro ao buscar /incidents: ${err.message}`);
-      return [];
+  async getVehiclesCached(tokenOverride = null) {
+    const json = await this._fetchJsonEndpoint('/api/teams/vehicles/cached?outros=true', 'vehicles/cached', tokenOverride);
+    if (!json) return [];
+    return Array.isArray(json) ? json : (Array.isArray(json.vehicles) ? json.vehicles : []);
+  }
+
+  async getIncidents(tokenOverride = null) {
+    const json = await this._fetchJsonEndpoint('/api/incidents', '/incidents', tokenOverride);
+    if (!json) return [];
+    return Array.isArray(json) ? json : (Array.isArray(json.incidents) ? json.incidents : []);
+  }
+
+  async getIncidentsExtras(tokenOverride = null) {
+    const json = await this._fetchJsonEndpoint('/api/incidents/extras', '/incidents/extras', tokenOverride);
+    if (!json) return { items: [], ok: false };
+    const items = Array.isArray(json)
+      ? json
+      : (Array.isArray(json.incidents) ? json.incidents : (Array.isArray(json.items) ? json.items : []));
+    return { items, ok: true };
+  }
+
+  /**
+   * Busca os 3 endpoints globais do EquipesBrCE (/cached, /incidents, /incidents/extras)
+   * com cache de ciclo e inflight coalescing: garante apenas 1 request por método no ciclo.
+   */
+  async fetchRawCatalog({ forceRefresh = false } = {}) {
+    if (!this.isConfigured() || !this.isSourceEnabled()) {
+      return { ts: 0, vehicles: [], incidents: [], extras: [], extrasOk: false };
     }
+
+    if (!forceRefresh && this._rawCache.ts > 0 && (Date.now() - this._rawCache.ts) < this._rawCacheTtlMs) {
+      return this._rawCache;
+    }
+
+    if (this._rawInflight) {
+      return this._rawInflight;
+    }
+
+    const promise = (async () => {
+      const token = await this._getAuthToken(false);
+      if (!token) {
+        return { ts: 0, vehicles: [], incidents: [], extras: [], extrasOk: false };
+      }
+
+      const [vehicles, incidents, extrasRes] = await Promise.all([
+        this.getVehiclesCached(token),
+        this.getIncidents(token),
+        this.getIncidentsExtras(token)
+      ]);
+
+      const extras = Array.isArray(extrasRes && extrasRes.items) ? extrasRes.items : [];
+      const extrasOk = Boolean(extrasRes && extrasRes.ok);
+
+      if (vehicles.length > 0) this._lastVehicles = vehicles;
+      if (incidents.length > 0) this._lastIncidents = incidents;
+      if (extras.length > 0) this._lastExtras = extras;
+      this._lastCatalogFetchAt = Date.now();
+
+      this._rawCache = {
+        ts: Date.now(),
+        vehicles,
+        incidents,
+        extras,
+        extrasOk
+      };
+      return this._rawCache;
+    })();
+
+    this._rawInflight = promise;
+    promise.finally(() => {
+      if (this._rawInflight === promise) this._rawInflight = null;
+    }).catch(() => {});
+
+    return promise;
   }
 
   getTeamSubstringsForPolo(poloName) {
@@ -126,330 +206,124 @@ class EquipesBrCeClient {
     return [...new Set(substrings.map((s) => String(s).trim()))].filter(Boolean);
   }
 
+  getTeamSubstringsForPolos(polosParam = 'ATLANTICO') {
+    const poloList = (Array.isArray(polosParam) ? polosParam : String(polosParam || 'ATLANTICO').split(','))
+      .map((p) => String(p || '').trim().toUpperCase())
+      .filter(Boolean);
+
+    const substrings = [];
+    for (const p of poloList) {
+      substrings.push(...this.getTeamSubstringsForPolo(p));
+    }
+    return [...new Set(substrings)].filter(Boolean);
+  }
+
   /**
-   * Obtém em paralelo os dados do EquipesBrCE (/cached + /incidents)
-   * e monta mapas indexados para enriquecimento instantâneo do ciclo.
+   * Obtém os dados do polo usando apenas /cached + /incidents + /incidents/extras
+   * (compartilhando o catálogo único do ciclo, sem batch-info-teams).
    */
-  async getEquipesPoloData(poloName) {
-    if (!this.isConfigured()) {
-      return { poloVehicles: [], allVehicles: [], incidents: [], orderToVehicle: new Map(), teamsInfoMap: {} };
-    }
-
-    const [allVehicles, incidents] = await Promise.all([
-      this.getVehiclesCached(),
-      this.getIncidents()
-    ]);
-
-    if (allVehicles.length > 0) this._lastVehicles = allVehicles;
-    if (incidents.length > 0) this._lastIncidents = incidents;
-    this._lastCatalogFetchAt = Date.now();
-
-    const teamSubstrings = this.getTeamSubstringsForPolo(poloName);
-    const poloVehicles = allVehicles.filter((v) => {
-      if (!v.Team) return false;
-      if (teamSubstrings.length === 0) return true;
-      return teamSubstrings.some((sub) => String(v.Team).includes(sub));
-    });
-
-    const orderToVehicle = new Map();
-    const orderToTeams = new Map();
-    const teamsInfoMap = { ...this._globalTeamsInfoMap };
-
-    const addOrderTeam = (rawOrd, teamName) => {
-      if (!rawOrd || !teamName) return;
-      const t = String(teamName).trim().toUpperCase();
-      const r = String(rawOrd).trim();
-      const norm = r.replace(/^0+/, '');
-      const digits = this._cleanDigits(r);
-      for (const k of [r, norm, digits]) {
-        if (!k) continue;
-        if (!orderToTeams.has(k)) orderToTeams.set(k, new Set());
-        orderToTeams.get(k).add(t);
-      }
-    };
-
-    // Indexa CREWS vindas de /api/incidents do EquipesBrCE
-    for (const ebInc of incidents) {
-      const ord = ebInc && (ebInc.ORDEM || ebInc.ordem);
-      if (ord && Array.isArray(ebInc.CREWS)) {
-        for (const crew of ebInc.CREWS) {
-          addOrderTeam(ord, crew);
-        }
-      }
-    }
-
-    for (const v of allVehicles) {
-      const teamName = String(v.Team || '').trim();
-      if (!teamName) continue;
-
-      let tempoNoStatus = '-';
-      if (v.EstadoAgendaDesde) {
-        const dt = new Date(v.EstadoAgendaDesde);
-        if (!isNaN(dt.getTime())) {
-          const diffMin = Math.max(0, Math.round((Date.now() - dt.getTime()) / 60000));
-          const h = Math.floor(diffMin / 60);
-          const m = diffMin % 60;
-          tempoNoStatus = h > 0 ? `${h}h ${m}m` : `${m}m`;
-        }
-      }
-
-      teamsInfoMap[teamName] = {
-        ...(teamsInfoMap[teamName] || {}),
-        team: teamName,
-        filial: v.Filial || teamsInfoMap[teamName]?.filial || 'N/D',
-        status: v.EstadoAgenda || teamsInfoMap[teamName]?.status || 'Indefinido',
-        statusDesde: v.EstadoAgendaDesde || null,
-        tempoNoStatus,
-        technician: v.Name || 'N/A',
-        plate: v.Plate || 'N/A',
-        shiftStart: v.ShiftStart || '-',
-        shiftEnd: v.ShiftEnd || '-',
-        scheduledStart: v.ScheduledStart || '-',
-        breakStart: v.Breakstart || v.BreakStart || v.breakStart || teamsInfoMap[teamName]?.breakStart || null,
-        breakEnd: v.Breakend || v.BreakEnd || v.breakEnd || teamsInfoMap[teamName]?.breakEnd || null,
-        etaArrival: v.EtaArrival || '-',
-        etaMin: v.EtaMin || null,
-        lat: v.Latitude,
-        lng: v.Longitude,
-        vehicleType: v.VehicleType || v.VehicleTypeTurno || null
+  async getEquipesPoloData(poloName, options = {}) {
+    if (!this.isConfigured() || !this.isSourceEnabled()) {
+      return {
+        items: [],
+        poloVehicles: [],
+        allVehicles: [],
+        incidents: [],
+        extras: [],
+        extrasOk: false,
+        orderToVehicle: new Map(),
+        orderToTeams: new Map(),
+        orderQuantities: {},
+        teamsInfoMap: {}
       };
-
-      const orders = [];
-      if (v.Incident) orders.push(v.Incident);
-      if (Array.isArray(v.Incidents)) orders.push(...v.Incidents);
-
-      for (const ord of orders) {
-        const raw = String(typeof ord === 'object' ? ord.ORDEM || ord.ordem : ord).trim();
-        if (raw) {
-          addOrderTeam(raw, teamName);
-          const norm = raw.replace(/^0+/, '');
-          orderToVehicle.set(norm, v);
-          orderToVehicle.set(raw, v);
-          const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
-          if (digits && digits.length >= 5) {
-            orderToVehicle.set(digits, v);
-          }
-        }
-      }
     }
 
-    return {
-      poloVehicles,
-      allVehicles,
-      incidents,
-      orderToVehicle,
-      orderToTeams,
-      teamsInfoMap
-    };
+    const raw = await this.fetchRawCatalog({ forceRefresh: Boolean(options.forceRefresh) });
+    const teamSubstrings = this.getTeamSubstringsForPolo(poloName);
+    const poloData = buildPoloDataFromRaw(raw, teamSubstrings, this._globalTeamsInfoMap);
+
+    // Atualiza mapa global em memória com os dados frescos do catálogo
+    Object.assign(this._globalTeamsInfoMap, poloData.teamsInfoMap);
+    return poloData;
   }
 
   /**
    * Unificado (padrão NorthRadar /equipesIncidencias):
-   * Busca /api/teams/vehicles/cached e /api/incidents em paralelo, filtra viaturas dos polos
-   * pelo polos.json e substitui cada ordem em v.Incidents pelo objeto completo de /api/incidents.
+   * Busca /cached + /incidents + /incidents/extras em paralelo (1x por ciclo),
+   * filtra viaturas dos polos pelo polos.json e mescla v.Incidents + CREWS de extras.
    */
-  async getEquipesIncidencias(polosParam = 'ATLANTICO') {
+  async getEquipesIncidencias(polosParam = 'ATLANTICO', options = {}) {
     if (!this.isConfigured()) {
       return {
         success: false,
         error: 'EQUIPESBRCE_API não configurado no .env',
         items: [],
         incidents: [],
+        extras: [],
+        extrasOk: false,
+        timestamp: new Date().toISOString()
+      };
+    }
+    if (!this.isSourceEnabled()) {
+      return {
+        success: false,
+        error: 'Fonte EquipesBrCE desativada nas configurações gerais.',
+        items: [],
+        incidents: [],
+        extras: [],
+        extrasOk: false,
         timestamp: new Date().toISOString()
       };
     }
 
-    const poloList = (Array.isArray(polosParam) ? polosParam : String(polosParam || 'ATLANTICO').split(','))
-      .map((p) => String(p || '').trim().toUpperCase())
-      .filter(Boolean);
-
-    let teamSubstrings = [];
-    if (this._polosConfig && Array.isArray(this._polosConfig.polos)) {
-      poloList.forEach((p) => {
-        const poloData = this._polosConfig.polos.find((x) => String(x.name).toUpperCase() === p);
-        if (poloData && Array.isArray(poloData.bases)) {
-          poloData.bases.forEach((base) => {
-            if (Array.isArray(base.emergencyTeams)) teamSubstrings.push(...base.emergencyTeams);
-            if (Array.isArray(base.otherTeams)) teamSubstrings.push(...base.otherTeams);
-          });
-        }
-      });
-    }
-    teamSubstrings = [...new Set(teamSubstrings.map((s) => String(s).trim()))].filter(Boolean);
-
-    const [vehicles, incidents] = await Promise.all([
-      this.getVehiclesCached(),
-      this.getIncidents()
-    ]);
-
-    if (vehicles.length > 0) this._lastVehicles = vehicles;
-    if (incidents.length > 0) this._lastIncidents = incidents;
-    this._lastCatalogFetchAt = Date.now();
-
-    const equipesDoPolo = vehicles
-      .filter((v) => {
-        if (!v || !v.Team) return false;
-        if (teamSubstrings.length === 0) return true;
-        return teamSubstrings.some((sub) => String(v.Team).includes(sub));
-      })
-      .map((v) => ({ ...v }));
-
-    const incidentMap = new Map();
-    incidents.forEach((inc) => {
-      if (inc && inc.ORDEM) {
-        const norm = String(inc.ORDEM).replace(/^0+/, '');
-        incidentMap.set(norm, inc);
-        incidentMap.set(String(inc.ORDEM).trim(), inc);
-      }
-    });
-
-    equipesDoPolo.forEach((v) => {
-      const orderList = [];
-      if (Array.isArray(v.Incidents)) {
-        orderList.push(...v.Incidents);
-      }
-      if (
-        v.Incident &&
-        !orderList.some(
-          (o) =>
-            (typeof o === 'string' ? o.replace(/^0+/, '') : String(o?.ORDEM || '').replace(/^0+/, '')) ===
-            String(v.Incident).replace(/^0+/, '')
-        )
-      ) {
-        orderList.push(v.Incident);
-      }
-
-      v.Incidents = orderList.map((ord) => {
-        if (typeof ord === 'object' && ord !== null) return ord;
-        const norm = String(ord).replace(/^0+/, '');
-        const found = incidentMap.get(norm) || incidentMap.get(String(ord).trim());
-        if (found) {
-          return { ...found };
-        }
-        return { ORDEM: String(ord), STATUS: 'Desconhecido' };
-      });
-    });
+    const teamSubstrings = this.getTeamSubstringsForPolos(polosParam);
+    const raw = await this.fetchRawCatalog({ forceRefresh: Boolean(options.forceRefresh) });
+    const merged = buildMergedEquipesIncidencias(raw, teamSubstrings);
 
     return {
       success: true,
-      items: equipesDoPolo,
-      incidents,
+      items: merged.items,
+      incidents: merged.incidents,
+      extras: merged.extras,
+      extrasOk: merged.extrasOk,
       timestamp: new Date().toISOString()
     };
   }
 
   /**
-   * Enriquece as incidências com os dados em tempo real do EquipesBrCE.
-   * Utiliza tanto o cache em lote (/cached) quanto o endpoint detalhado (/api/teams/info/:equipe).
+   * Enriquece as incidências em memória usando apenas os 3 endpoints (/cached, /incidents, /extras),
+   * sem disparar chamadas em lote a /api/teams/info/:equipe.
    */
   async enrichIncidencias(incidencias = [], poloData) {
     if (!Array.isArray(incidencias) || incidencias.length === 0 || !poloData) return 0;
-    const { orderToVehicle, orderToTeams, teamsInfoMap, poloVehicles } = poloData;
+    const { orderToVehicle, orderToTeams, teamsInfoMap } = poloData;
     let count = 0;
 
-    // 1. Identificar TODAS as equipes do polo + equipes vinculadas às ocorrências (Openview + /cached + /incidents CREWS)
-    // Isso garante que mesmo equipes que JÁ CONCLUÍRAM/LIBERARAM as 4 etapas de uma incidência e assumiram outra ordem
-    // tenham seu histórico completo (.incidents) carregado em teamsInfoMap!
-    const relevantTeams = new Set();
-
-    if (Array.isArray(poloVehicles)) {
-      for (const pv of poloVehicles) {
-        if (pv && pv.Team) {
-          const vt = String(pv.Team).trim().toUpperCase();
-          relevantTeams.add(vt);
-          // Inclui turnos anteriores (A, B, C) da mesma viatura do polo para capturar 1ª equipe que já encerrou turno
-          const sm = vt.match(/^([A-Z]{2,5}-[A-Z]{2,4}-\d{2,4})[A-Z]$/);
-          if (sm) {
-            for (const suffix of ['A', 'B', 'C']) {
-              relevantTeams.add(`${sm[1]}${suffix}`);
-            }
-          }
-        }
-      }
-    }
-
     for (const inc of incidencias) {
-      for (const field of [inc.equipe, inc.equipeAtribuida, inc.equipeDeslocada, inc.openviewAtribuida, inc.openviewDeslocada, inc.recurso]) {
-        const eq = String(field || '').trim();
-        if (eq && eq !== '-' && eq !== '—') relevantTeams.add(eq);
-      }
-
       const rawOrd = String(inc.ordem || '').trim();
       const normOrd = rawOrd.replace(/^0+/, '');
       const digOrd = this._cleanDigits(rawOrd);
 
-      const veh = orderToVehicle && (
-        orderToVehicle.get(normOrd) ||
-        orderToVehicle.get(rawOrd) ||
-        (digOrd && orderToVehicle.get(digOrd))
-      );
-      if (veh && veh.Team) relevantTeams.add(veh.Team.trim());
-
+      // Coleta todas as equipes envolvidas na incidência via /incidents, /extras e /cached
+      const involvedSet = new Set(Array.isArray(inc.equipesEnvolvidas) ? inc.equipesEnvolvidas : []);
       if (orderToTeams) {
         for (const k of [rawOrd, normOrd, digOrd]) {
           const tSet = k && orderToTeams.get(k);
           if (tSet) {
-            for (const tName of tSet) relevantTeams.add(tName);
+            for (const tName of tSet) involvedSet.add(tName);
           }
         }
       }
-    }
-
-    // 2. Buscar detalhes completos das equipes (/api/teams/info/:equipe) com cache TTL
-    if (relevantTeams.size > 0) {
-      const teamsToFetch = [...relevantTeams];
-      const fetchedInfos = await this.getTeamsInfoBatch(teamsToFetch);
-      for (const [teamName, tInfo] of Object.entries(fetchedInfos)) {
-        if (tInfo) {
-          const allOrderArrays = [];
-          for (const prop of ['incidents', 'all_active_orders', 'incidencias_ativas', 'incidents_history', 'closed_incidents', 'incidencias']) {
-            if (Array.isArray(tInfo[prop])) {
-              allOrderArrays.push(...tInfo[prop]);
-            }
-          }
-          // Deduplica ordens da equipe preservando a mais completa
-          const seenOrders = new Map();
-          for (const ordObj of allOrderArrays) {
-            if (!ordObj) continue;
-            const ok = String(ordObj.ordem || ordObj.ORDEM || ordObj.order_number || '').trim();
-            if (!ok) continue;
-            if (!seenOrders.has(ok) || (ordObj.released_raw || ordObj.arrival_raw || ordObj.dispatched_raw)) {
-              seenOrders.set(ok, ordObj);
-            }
-          }
-          const rawIncidents = seenOrders.size > 0 ? [...seenOrders.values()] : [];
-
-          const mergedTeamObj = {
-            ...(teamsInfoMap[teamName] || {}),
-            ...tInfo,
-            team: teamName,
-            filial: tInfo.filial || teamsInfoMap[teamName]?.filial || 'N/D',
-            breakStart: tInfo.Breakstart || tInfo.BreakStart || tInfo.breakStart || teamsInfoMap[teamName]?.breakStart || null,
-            breakEnd: tInfo.Breakend || tInfo.BreakEnd || tInfo.breakEnd || teamsInfoMap[teamName]?.breakEnd || null,
-            incidents: rawIncidents,
-            breaks: Array.isArray(tInfo.breaks) ? tInfo.breaks : []
-          };
-          teamsInfoMap[teamName] = mergedTeamObj;
-          teamsInfoMap[teamName.toUpperCase()] = mergedTeamObj;
-          this._globalTeamsInfoMap[teamName] = mergedTeamObj;
-          this._globalTeamsInfoMap[teamName.toUpperCase()] = mergedTeamObj;
-        }
-      }
-    }
-
-    for (const inc of incidencias) {
-      const rawOrd = String(inc.ordem || '').trim();
-      const normOrd = rawOrd.replace(/^0+/, '');
-      const digOrd = this._cleanDigits(rawOrd);
 
       const veh = (orderToVehicle && (
-        orderToVehicle.get(normOrd) || 
-        orderToVehicle.get(rawOrd) || 
+        orderToVehicle.get(normOrd) ||
+        orderToVehicle.get(rawOrd) ||
         (digOrd && orderToVehicle.get(digOrd))
       )) || null;
 
       if (veh) {
         count++;
+        if (veh.Team) involvedSet.add(String(veh.Team).trim().toUpperCase());
         if (!inc.equipe || inc.equipe === '-' || inc.equipe === '—') {
           inc.equipe = veh.Team;
         }
@@ -461,6 +335,11 @@ class EquipesBrCeClient {
         inc.eta = veh.EtaArrival || inc.eta;
       }
 
+      if (involvedSet.size > 0) {
+        inc.equipesEnvolvidas = [...involvedSet];
+        inc.equipesNaIncidencia = involvedSet.size;
+      }
+
       const eqName = String(inc.equipe || (veh && veh.Team) || '').trim();
       const tInfo = eqName ? (teamsInfoMap[eqName] || teamsInfoMap[eqName.toUpperCase()]) : null;
 
@@ -469,16 +348,14 @@ class EquipesBrCeClient {
         inc.tecnico = tInfo.technician || inc.tecnico;
         inc.placa = tInfo.plate || inc.placa;
 
-        // Procura a ordem específica desta incidência dentro dos incidentes da equipe
         const teamIncs = Array.isArray(tInfo.incidents) ? tInfo.incidents : [];
-        const specificOrder = teamIncs.find(o => {
-          return this._isOrderMatching(o.ordem || o.ORDEM || o.order_number, rawOrd);
-        });
+        const specificOrder = teamIncs.find((o) =>
+          this._isOrderMatching(o.ordem || o.ORDEM || o.order_number, rawOrd)
+        );
 
         if (specificOrder) {
           applySpecificOrderStatus(inc, specificOrder, tInfo);
         } else {
-          // Se não houver detalhes por ordem, usa o status geral da equipe
           inc.statusEquipe = tInfo.status || inc.statusEquipe;
           inc.tempoNoStatus = tInfo.tempoNoStatus || inc.tempoNoStatus;
         }
@@ -504,7 +381,7 @@ class EquipesBrCeClient {
   }
 
   async getTeamInfo(teamName, forceRefresh = false) {
-    if (!this._baseUrl || !teamName) return null;
+    if (!this._baseUrl || !teamName || !this.isSourceEnabled()) return null;
     const cleanTeam = String(teamName).trim().toUpperCase();
     if (!cleanTeam || cleanTeam === '-' || cleanTeam === '—') return null;
 
@@ -545,7 +422,7 @@ class EquipesBrCeClient {
   }
 
   async getTeamsInfoBatch(teamNames = [], forceRefresh = false) {
-    if (!this._baseUrl || !Array.isArray(teamNames) || teamNames.length === 0) return {};
+    if (!this._baseUrl || !this.isSourceEnabled() || !Array.isArray(teamNames) || teamNames.length === 0) return {};
     const initialToken = await this._getAuthToken(false);
     if (!initialToken) return {};
 
@@ -559,9 +436,7 @@ class EquipesBrCeClient {
         const team = uniqueTeams[currentIndex++];
         if (!team) continue;
         const info = await this.getTeamInfo(team, forceRefresh);
-        if (info) {
-          results[team] = info;
-        }
+        if (info) results[team] = info;
       }
     };
 
@@ -575,6 +450,9 @@ class EquipesBrCeClient {
   }
 
   async findTeamsForOrder(inciRef, incObj = null, poloHint = null) {
+    if (!this.isSourceEnabled()) {
+      return { teamsInfoMap: {}, matchedTeams: [] };
+    }
     return findTeamsForOrder(this, inciRef, incObj, poloHint);
   }
 }

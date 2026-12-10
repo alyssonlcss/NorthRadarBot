@@ -30,8 +30,16 @@ class SdeManobrasClient {
     return classifyElement(elemento, acao);
   }
 
+  isSourceEnabled() {
+    if (this._store && typeof this._store.isSourceEnabled === 'function') {
+      return this._store.isSourceEnabled('sde');
+    }
+    return true;
+  }
+
   async getIncidenceDetails(inciRef, forceRefresh = false) {
     if (!inciRef) return null;
+    if (!this.isSourceEnabled()) return null;
     this._requireBaseUrl();
     const cleanRef = String(inciRef).trim();
     if (!cleanRef) return null;

@@ -2,7 +2,8 @@ const puppeteer = require('puppeteer-core');
 const EdgeProfileManager = require('../auth/EdgeProfileManager');
 
 class SpotfireScraper {
-  constructor() {
+  constructor(configStore = null) {
+    this._store = configStore;
     this._reportUrl = process.env.SPOTFIRE_REPORT_URL || process.env.SPOTFIRE_URL || '';
     this._username = process.env.CORP_EMAIL || process.env.SPOTFIRE_USERNAME || '';
     this._password = process.env.CORP_PASSWORD || process.env.SPOTFIRE_PASSWORD || '';
@@ -10,11 +11,25 @@ class SpotfireScraper {
     this._page = null;
   }
 
+  setStore(configStore) {
+    this._store = configStore;
+  }
+
+  isSourceEnabled() {
+    if (this._store && typeof this._store.isSourceEnabled === 'function') {
+      return this._store.isSourceEnabled('m300');
+    }
+    return true;
+  }
+
   isConfigured() {
     return Boolean(this._reportUrl);
   }
 
   async getDeslocamentos(polo = 'ATLANTICO') {
+    if (!this.isSourceEnabled()) {
+      return [];
+    }
     if (!this.isConfigured()) {
       return [];
     }
@@ -65,14 +80,28 @@ class SpotfireScraper {
         tableRows.forEach((row) => {
           const cells = Array.from(row.querySelectorAll('.sfc-cell, .cell-text')).map((c) => c.innerText.trim());
           if (cells.length >= 4) {
-            items.push({
-              equipe: cells[0] || '',
-              eqStatus: cells[1] || '',
-              acionada: cells[2] || '',
-              emDeslocamento: cells[3] || '',
-              noLocal: cells[4] || '',
-              liberada: cells[5] || ''
-            });
+            const hasOrdemCol = cells.length >= 7 && /^\d{5,}|^[A-Z]{2}\d{5,}/i.test(cells[1]);
+            if (hasOrdemCol) {
+              items.push({
+                equipe: cells[0] || '',
+                ordem: cells[1] || '',
+                eqStatus: cells[2] || '',
+                acionada: cells[3] || '',
+                emDeslocamento: cells[4] || '',
+                noLocal: cells[5] || '',
+                liberada: cells[6] || ''
+              });
+            } else {
+              items.push({
+                equipe: cells[0] || '',
+                ordem: '',
+                eqStatus: cells[1] || '',
+                acionada: cells[2] || '',
+                emDeslocamento: cells[3] || '',
+                noLocal: cells[4] || '',
+                liberada: cells[5] || ''
+              });
+            }
           }
         });
         return items;

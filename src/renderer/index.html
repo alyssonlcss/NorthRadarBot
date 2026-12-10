@@ -309,6 +309,14 @@
                     <input type="text" id="inputDefaultGroup" class="form-input" placeholder="Ex: Alertas Operacionais COI" />
                   </div>
                 </div>
+
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <label class="field-label">🔌 Fontes de Dados (Ativação Geral)</label>
+                  <div class="sub-hint" style="margin-bottom: 10px;">
+                    Ative ou desative cada fonte globalmente. Se uma fonte for desativada aqui, <strong>nem login será feito</strong> nela. As requisições são deduplicadas por ciclo (apenas 1 request por método da fonte, mesmo usada por várias regras).
+                  </div>
+                  <div id="globalSourcesContainer" class="global-sources-grid"></div>
+                </div>
               </div>
             </div>
 

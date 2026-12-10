@@ -48,7 +48,17 @@ class OpenviewAuthClient {
     return this._token && (this._tokenExpiresAt === 0 || Date.now() < (this._tokenExpiresAt - 120000)); // 2 min margem
   }
 
+  _isSourceEnabled() {
+    if (this._store && typeof this._store.isSourceEnabled === 'function') {
+      return this._store.isSourceEnabled('openview');
+    }
+    return true;
+  }
+
   async getToken() {
+    if (!this._isSourceEnabled()) {
+      throw new Error('Fonte Openview DAPI desativada nas configurações gerais (login bloqueado).');
+    }
     if (this.isTokenValid()) {
       return this._token;
     }
@@ -71,6 +81,9 @@ class OpenviewAuthClient {
   }
 
   async authenticate(allowInteractive = false, force = false) {
+    if (!this._isSourceEnabled()) {
+      throw new Error('Fonte Openview DAPI desativada nas configurações gerais (login bloqueado).');
+    }
     // Se não for forçado e o TOKEN_ACCESS no ambiente ainda for válido, usa-o
     if (!force && process.env.TOKEN_ACCESS && this._validateJwt(process.env.TOKEN_ACCESS)) {
       this._token = process.env.TOKEN_ACCESS.trim();

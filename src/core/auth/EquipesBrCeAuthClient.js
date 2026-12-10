@@ -28,6 +28,13 @@ class EquipesBrCeAuthClient {
     console.log(`[EquipesBrCeAuth] [${level}] ${msg}`);
   }
 
+  isSourceEnabled() {
+    if (this._store && typeof this._store.isSourceEnabled === 'function') {
+      return this._store.isSourceEnabled('equipesBrCe');
+    }
+    return true;
+  }
+
   isConfigured() {
     return Boolean(this._baseUrl && this._email && this._password);
   }
@@ -52,11 +59,17 @@ class EquipesBrCeAuthClient {
   }
 
   async ensureToken() {
+    if (!this.isSourceEnabled()) {
+      throw new Error('Fonte EquipesBrCE desativada nas configurações gerais (login bloqueado).');
+    }
     if (this.isTokenValid()) return this._token;
     return this.reAuthenticate();
   }
 
   async reAuthenticate() {
+    if (!this.isSourceEnabled()) {
+      throw new Error('Fonte EquipesBrCE desativada nas configurações gerais (login bloqueado).');
+    }
     if (this._cooldownUntilMs > Date.now()) {
       const waitSec = Math.ceil((this._cooldownUntilMs - Date.now()) / 1000);
       throw new Error(`EquipesBrCE Auth em cooldown (${waitSec}s restantes): ${this._lastCooldownReason}`);

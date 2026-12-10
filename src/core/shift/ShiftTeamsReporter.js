@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { ruleUsesSource } = require('../config/DataSourcesConfig');
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -188,32 +189,39 @@ class ShiftTeamsReporter {
       throw new Error(`Polo "${polo}" não encontrado no polos.json.`);
     }
 
+    const useEb = ruleUsesSource(cfg, 'shiftReport', 'equipesBrCe');
+    const useM300 = ruleUsesSource(cfg, 'shiftReport', 'm300');
+
     let merged = options.mergedData || null;
-    if (!merged && this._equipesBrCe && this._equipesBrCe.isConfigured()) {
+    if (!merged && useEb && this._equipesBrCe && this._equipesBrCe.isConfigured()) {
       merged = await this._equipesBrCe.getEquipesIncidencias(polo);
     }
 
     let m300Rows = options.deslocamentosM300 || null;
     if (!m300Rows) {
-      const cachedM300 = this._lastM300ByPolo.get(polo);
-      if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
-        m300Rows = cachedM300.rows;
-      } else if (options.fetchM300IfStale && this._spotfire && this._spotfire.isConfigured()) {
-        m300Rows = await this._spotfire.getDeslocamentos(polo).catch(() => []);
+      if (useM300) {
+        const cachedM300 = this._lastM300ByPolo.get(polo);
+        if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
+          m300Rows = cachedM300.rows;
+        } else if ((options.fetchM300IfStale || !useEb) && this._spotfire && this._spotfire.isConfigured()) {
+          m300Rows = await this._spotfire.getDeslocamentos(polo).catch(() => []);
+        } else {
+          m300Rows = cachedM300 ? cachedM300.rows : [];
+        }
       } else {
-        m300Rows = cachedM300 ? cachedM300.rows : [];
+        m300Rows = [];
       }
     }
 
     const ebData = {
-      items: (merged && Array.isArray(merged.items)) ? merged.items : [],
-      incidents: (merged && Array.isArray(merged.incidents)) ? merged.incidents : [],
-      teamsInfoMap: (this._equipesBrCe && typeof this._equipesBrCe.getGlobalTeamsInfoMap === 'function')
+      items: (useEb && merged && Array.isArray(merged.items)) ? merged.items : [],
+      incidents: (useEb && merged && Array.isArray(merged.incidents)) ? merged.incidents : [],
+      teamsInfoMap: (useEb && this._equipesBrCe && typeof this._equipesBrCe.getGlobalTeamsInfoMap === 'function')
         ? this._equipesBrCe.getGlobalTeamsInfoMap()
         : {}
     };
 
-    this.recordDailyOrders(polo, ebData, m300Rows);
+    this.recordDailyOrders(polo, useEb ? ebData : null, useM300 ? m300Rows : []);
 
     const today = getTodayKey();
     const dailyOrderedSet = new Set(
@@ -238,6 +246,9 @@ class ShiftTeamsReporter {
     const seenTeams = new Set();
     for (const v of ebData.items) {
       if (!v || !v.Team) continue;
+      // Ignora viaturas explicitamente fora de turno sem incidente ativo
+      const hasActiveInc = Boolean(v.HasIncident) || Boolean(v.Incident) || (Array.isArray(v.Incidents) && v.Incidents.length > 0);
+      if (v.OutOfShift === true && !hasActiveInc) continue;
       const cls = this._classifyTeam(v.Team, v.Filial, poloObj, extraTags, keywords);
       if (!cls || seenTeams.has(cls.team)) continue;
       seenTeams.add(cls.team);
@@ -248,8 +259,30 @@ class ShiftTeamsReporter {
       if (cls.category === 'emergency') {
         if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
         else bucket.emergencyParceira.add(cls.team);
-      } else if (dailyOrderedSet.has(cls.team)) {
+      } else if (dailyOrderedSet.has(cls.team) || v._hasExtraOrder || hasActiveInc) {
         bucket.extrasActive.add(cls.team);
+      }
+    }
+
+    // Quando Produtividade M300 está ativa (especialmente se EquipesBrCE estiver desativada),
+    // contabiliza todas as equipes em turno presentes na tabela de deslocamentos M300.
+    if (useM300 && Array.isArray(m300Rows)) {
+      for (const row of m300Rows) {
+        const eqName = String((row && (row.equipe || row.team || row.Equipe)) || '').trim();
+        if (!eqName || eqName === '-' || eqName === '—') continue;
+        const cls = this._classifyTeam(eqName, (row && row.filial) || '', poloObj, extraTags, keywords);
+        if (!cls || seenTeams.has(cls.team)) continue;
+        seenTeams.add(cls.team);
+
+        const bucket = basesMap.get(cls.baseName);
+        if (!bucket) continue;
+
+        if (cls.category === 'emergency') {
+          if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
+          else bucket.emergencyParceira.add(cls.team);
+        } else if (dailyOrderedSet.has(cls.team)) {
+          bucket.extrasActive.add(cls.team);
+        }
       }
     }
 

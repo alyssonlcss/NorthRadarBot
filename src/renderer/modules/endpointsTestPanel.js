@@ -35,15 +35,23 @@ const ENDPOINT_DEFINITIONS = [
     source: 'eb_incidents',
     title: '📋 4. EquipesBrCE — Incidentes (/incidents)',
     defaultUrl: 'GET /api/incidents',
-    meta: 'Retorna incidentes e CREWS vinculadas no EquipesBrCE.',
+    meta: 'Retorna incidentes emergenciais e CREWS vinculadas no EquipesBrCE.',
     searchPlaceholder: '🔍 Pesquisar no retorno (ordem, equipe, status...)',
     paramsHtml: ''
   },
   {
+    source: 'eb_extras',
+    title: '🧩 5. EquipesBrCE — Extras (/incidents/extras)',
+    defaultUrl: 'GET /api/incidents/extras',
+    meta: 'Retorna incidências extras (não emergenciais: DTs, anomalias, programadas) e CREWS.',
+    searchPlaceholder: '🔍 Pesquisar no retorno (ordem, equipe, tipo, status...)',
+    paramsHtml: ''
+  },
+  {
     source: 'eb_team_info',
-    title: '👷 5. EquipesBrCE — Detalhe da Equipe (/info/:equipe)',
+    title: '👷 6. EquipesBrCE — Detalhe da Equipe (/info/:equipe)',
     defaultUrl: 'GET /api/teams/info/{equipe}',
-    meta: 'Informe o nome da equipe acima e clique em "Enviar Request" (ou pressione Enter).',
+    meta: 'Consulta manual individual (não usada em lote no ciclo). Informe a equipe e clique em Enviar.',
     searchPlaceholder: '🔍 Pesquisar no retorno (ordem, filial, horário...)',
     paramsHtml: `
       <div class="endpoint-card-params">
@@ -52,7 +60,7 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'sde',
-    title: '⚡ 6. SDE — Detalhe &amp; Manobras (SAC_Detalhe_Inci.asp)',
+    title: '⚡ 7. SDE — Detalhe &amp; Manobras (SAC_Detalhe_Inci.asp)',
     defaultUrl: 'GET SAC_Detalhe_Inci.asp?referencia={ordem}',
     meta: 'Informe a referência SDE acima e clique em "Enviar Request" (ou pressione Enter).',
     searchPlaceholder: '🔍 Pesquisar no retorno (manobra, elemento, causa...)',
@@ -63,9 +71,9 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'eb_merged',
-    title: '🔗 7. EquipesBrCE — equipesIncidencias (Merge)',
+    title: '🔗 8. EquipesBrCE — equipesIncidencias (Merge 3 Métodos)',
     defaultUrl: 'EquipesBrCeClient.getEquipesIncidencias(polos)',
-    meta: 'Padrão NorthRadar: filtra viaturas do polo pelo polos.json e mescla v.Incidents com /api/incidents.',
+    meta: 'Padrão NorthRadar: mescla /cached + /incidents + /incidents/extras em 1 request por método.',
     searchPlaceholder: '🔍 Pesquisar no retorno (equipe, ordem, filial...)',
     paramsHtml: `
       <div class="endpoint-card-params">
@@ -74,6 +82,21 @@ const ENDPOINT_DEFINITIONS = [
           <option value="DECEN">Polo: DECEN</option>
           <option value="DNORT">Polo: DNORT</option>
           <option value="ATLANTICO,DECEN,DNORT">Todos os Polos</option>
+        </select>
+      </div>`
+  },
+  {
+    source: 'm300',
+    title: '📊 9. Produtividade M300 — Deslocamentos (Spotfire)',
+    defaultUrl: 'SpotfireScraper.getDeslocamentos(polo)',
+    meta: 'Extrai tabela de deslocamentos M300 (ordens e equipes em turno). Substitui EquipesBrCE quando desativada.',
+    searchPlaceholder: '🔍 Pesquisar no retorno (equipe, ordem, status...)',
+    paramsHtml: `
+      <div class="endpoint-card-params">
+        <select id="epParam_m300_polo" class="form-input" style="max-width: 170px;">
+          <option value="ATLANTICO">Polo: ATLANTICO</option>
+          <option value="DECEN">Polo: DECEN</option>
+          <option value="DNORT">Polo: DNORT</option>
         </select>
       </div>`
   }
@@ -213,6 +236,8 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       ordem = (document.getElementById('epParam_sde_ordem')?.value || '').trim() || globalOrdem;
     } else if (sourceKey === 'eb_merged') {
       polo = document.getElementById('epParam_eb_merged_polo')?.value || globalPolo;
+    } else if (sourceKey === 'm300') {
+      polo = document.getElementById('epParam_m300_polo')?.value || globalPolo;
     }
 
     if (statusEl) {
@@ -304,7 +329,7 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       try {
         const equipe = (document.getElementById('epParam_eb_team_info_equipe')?.value || document.getElementById('testParamEquipe')?.value || '').trim();
         const ordem = (document.getElementById('epParam_sde_ordem')?.value || document.getElementById('testParamOrdem')?.value || '').trim();
-        const sourcesToRun = ['auth', 'openview', 'eb_vehicles', 'eb_incidents', 'eb_merged'];
+        const sourcesToRun = ['auth', 'openview', 'eb_vehicles', 'eb_incidents', 'eb_extras', 'eb_merged'];
         if (equipe) sourcesToRun.push('eb_team_info');
         if (ordem) sourcesToRun.push('sde');
         await Promise.all(sourcesToRun.map((s) => runEndpointTest(s)));
