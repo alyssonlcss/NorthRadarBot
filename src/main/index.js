@@ -242,7 +242,11 @@ ipcMain.handle('inspect-sde-incidence', async (event, inciRef) => {
 });
 
 ipcMain.handle('save-config', (event, newConfig) => {
-  return configStore.saveConfig(newConfig);
+  const saved = configStore.saveConfig(newConfig);
+  if (alertDaemon && typeof alertDaemon.refreshSchedule === 'function') {
+    alertDaemon.refreshSchedule();
+  }
+  return saved;
 });
 
 ipcMain.handle('disconnect-whatsapp', async () => {

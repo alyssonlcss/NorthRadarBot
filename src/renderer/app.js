@@ -152,6 +152,9 @@ function populateFormInputs(config, force = false) {
   if (chkDec) chkDec.checked = polos.includes('DECEN');
   if (chkDno) chkDno.checked = polos.includes('DNORT');
 
+  const inputCycleMinutes = document.getElementById('inputCycleMinutes');
+  if (inputCycleMinutes) inputCycleMinutes.value = Math.max(1, Number(config.cycleMinutes || 3));
+
   const inputDefaultGroup = document.getElementById('inputDefaultGroup');
   if (inputDefaultGroup && config.whatsapp) inputDefaultGroup.value = config.whatsapp.groupName || '';
 

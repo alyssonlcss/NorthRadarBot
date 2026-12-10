@@ -276,6 +276,12 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     }
 
     state.currentConfig.polos = selected;
+    const inpCycle = document.getElementById('inputCycleMinutes');
+    if (inpCycle) {
+      const parsedCycle = Math.max(1, Math.min(60, parseInt(inpCycle.value || '3', 10) || 3));
+      inpCycle.value = String(parsedCycle);
+      state.currentConfig.cycleMinutes = parsedCycle;
+    }
     const inpDefGroup = document.getElementById('inputDefaultGroup');
     if (inpDefGroup) {
       state.currentConfig.whatsapp = state.currentConfig.whatsapp || {};

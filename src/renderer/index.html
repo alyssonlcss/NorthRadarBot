@@ -303,6 +303,15 @@
                 </div>
 
                 <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <label class="field-label" for="inputCycleMinutes">⏱️ Intervalo do Ciclo de Varredura (minutos)</label>
+                  <div class="sub-hint" style="margin-bottom: 8px;">Define de quantos em quantos minutos o robô executa uma nova varredura (padrão: 3 min)</div>
+                  <div class="form-row" style="align-items: center; gap: 10px;">
+                    <input type="number" id="inputCycleMinutes" class="form-input" min="1" max="60" step="1" value="3" style="max-width: 110px; text-align: center;" />
+                    <span class="sub-hint">minuto(s) entre ciclos</span>
+                  </div>
+                </div>
+
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
                   <label class="field-label">Grupo Padrão do WhatsApp (Fallback)</label>
                   <div class="sub-hint" style="margin-bottom: 8px;">Utilizado quando um alerta não tiver grupo específico configurado</div>
                   <div class="form-row">

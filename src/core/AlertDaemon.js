@@ -54,10 +54,28 @@ class AlertDaemon extends EventEmitter {
         this._store.addLog('ERROR', `Erro no ciclo automático: ${err.message}`);
       });
     }, intervalMs);
+    this._currentCycleMinutes = Math.max(1, Number(cfg.cycleMinutes || 3));
 
     if (!this._shiftTimer) {
       this._shiftTimer = setInterval(() => this._shiftReporter.tick(), 30000);
     }
+  }
+
+  refreshSchedule() {
+    if (!this._timer) return;
+    const cfg = this._store.getConfig();
+    const nextMin = Math.max(1, Number(cfg.cycleMinutes || 3));
+    if (this._currentCycleMinutes === nextMin) return;
+
+    clearInterval(this._timer);
+    this._currentCycleMinutes = nextMin;
+    const intervalMs = nextMin * 60 * 1000;
+    this._timer = setInterval(() => {
+      this.runCycle().catch((err) => {
+        this._store.addLog('ERROR', `Erro no ciclo automático: ${err.message}`);
+      });
+    }, intervalMs);
+    this._store.addLog('INFO', `⏱️ Intervalo de varredura atualizado para ${nextMin} min.`);
   }
 
   stop() {
