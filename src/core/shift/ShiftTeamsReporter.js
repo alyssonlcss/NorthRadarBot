@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
+const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -414,6 +415,16 @@ class ShiftTeamsReporter {
     };
 
     report.messageText = this.formatWhatsAppMessage(report);
+    report.captionText = this.formatImageCaption(report);
+    if (options.includeImage !== false) {
+      try {
+        const rendered = await renderShiftReportPng(report);
+        report.imageDataUrl = rendered && rendered.dataUrl ? rendered.dataUrl : null;
+      } catch (err) {
+        this._store.addLog('WARN', `[Equipes em Turno] Falha ao gerar imagem PNG da tabela (fallback texto): ${err.message}`);
+        report.imageDataUrl = null;
+      }
+    }
     return report;
   }
 
@@ -450,6 +461,30 @@ class ShiftTeamsReporter {
     return lines.join('\n');
   }
 
+  formatImageCaption(report) {
+    const schedLabel = (report.schedule && report.schedule.label) ? report.schedule.label : 'Equipes em Turno';
+    const rt = report.realtime || {};
+    const rtTotalEmTurno = (rt.emergencyTotal || 0) + (rt.extrasTotal || 0);
+    const lines = [
+      `📋 *EQUIPES EM TURNO — POLO ${report.polo}*`,
+      `🕐 *${schedLabel}* | ${report.generatedAtLabel}`,
+      `👥 *Total em Turno:* *${rtTotalEmTurno}* (Emerg: ${rt.emergencyTotal || 0} | Extras: ${rt.extrasTotal || 0})`
+    ];
+
+    if (report.forecast) {
+      const fc = report.forecast;
+      lines.push('');
+      lines.push(`🔮 *PREVISÃO — TURNO ${fc.shift}*`);
+      lines.push(`• *Total Previsto:* *${fc.total}* (${fc.totalPropria} Próprias / ${fc.totalParceira} Parceiras)`);
+      lines.push('────────────────────');
+      for (const b of fc.bases) {
+        lines.push(`• *${b.baseName}:* ${b.total} (${b.propria} Próprias / ${b.parceira} Parceiras)`);
+      }
+    }
+
+    return lines.join('\n');
+  }
+
   async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
     const cfg = this._store.getConfig();
     const sr = cfg.shiftReport || {};
@@ -468,7 +503,25 @@ class ShiftTeamsReporter {
       return { ok: false, error: msg, report };
     }
 
-    const res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
+    const caption = report.captionText || this.formatImageCaption(report);
+
+    let res = null;
+    if (report.imageDataUrl && typeof this._whatsapp.sendImageMessage === 'function') {
+      try {
+        res = await this._whatsapp.sendImageMessage(
+          groupName,
+          report.imageDataUrl,
+          caption,
+          mentions,
+          `equipes-turno-${String(report.polo || 'polo').toLowerCase()}.png`
+        );
+      } catch (imgErr) {
+        this._store.addLog('WARN', `[Equipes em Turno] Falha ao enviar imagem PNG, tentando envio em texto: ${imgErr.message}`);
+        res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
+      }
+    } else {
+      res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
+    }
     if (res && res.success) {
       const label = scheduleItem ? `${scheduleItem.label || scheduleItem.id} (${scheduleItem.time || 'manual'})` : 'Manual';
       this._store.addLog('SUCCESS', `✅ [Equipes em Turno] Polo ${report.polo} (${label}) enviado para [${groupName}].`);

@@ -107,9 +107,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
 
         <div style="border-top: 1px solid var(--border); padding-top: 14px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <h4 style="margin: 0;">👁️ Pré-visualização da Mensagem</h4>
+            <h4 style="margin: 0;">👁️ Pré-visualização da Mensagem (Imagem PNG + Texto)</h4>
             <span class="sub-hint" id="shiftPreviewStatus">Clique em "Prévia" em qualquer horário para visualizar a contagem real</span>
           </div>
+          <div id="shiftPreviewImages" style="display: none; flex-direction: column; gap: 12px; margin-bottom: 10px;"></div>
           <pre id="shiftPreviewOutput" style="background: var(--bg-panel, #0f172a); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin: 0; display: none;"></pre>
         </div>
       </div>
@@ -289,7 +290,9 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const sched = localSchedules[idx];
     const statusEl = document.getElementById('shiftPreviewStatus');
     const outEl = document.getElementById('shiftPreviewOutput');
-    if (statusEl) statusEl.textContent = '⏳ Calculando equipes em turno...';
+    const imgsEl = document.getElementById('shiftPreviewImages');
+    if (statusEl) statusEl.textContent = '⏳ Calculando equipes em turno e gerando imagem...';
+    if (imgsEl) { imgsEl.style.display = 'none'; imgsEl.innerHTML = ''; }
     if (outEl) { outEl.style.display = 'block'; outEl.textContent = 'Carregando dados em tempo real...'; }
 
     const res = await ipcRenderer.invoke('shift-report-preview', { schedule: sched, polos: getSelectedPolos() });
@@ -299,8 +302,19 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       return;
     }
 
-    const texts = (res.reports || []).map((r) => r.messageText).join('\n\n════════════════════════════\n\n');
-    if (statusEl) statusEl.textContent = `✅ Prévia gerada (${res.reports.length} polo(s))`;
+    const reports = res.reports || [];
+    const withImages = reports.filter((r) => r && r.imageDataUrl);
+    if (imgsEl && withImages.length > 0) {
+      imgsEl.innerHTML = withImages.map((r) => `
+        <div style="background: rgba(15,23,42,0.5); border: 1px solid var(--border); border-radius: 10px; padding: 10px;">
+          <img src="${r.imageDataUrl}" alt="Tabela Equipes em Turno - Polo ${escapeHtml(r.polo || '')}" style="display: block; width: 100%; max-width: 720px; height: auto; border-radius: 8px;" />
+        </div>
+      `).join('');
+      imgsEl.style.display = 'flex';
+    }
+
+    const texts = reports.map((r) => (r.imageDataUrl && r.captionText) ? r.captionText : r.messageText).join('\n\n════════════════════════════\n\n');
+    if (statusEl) statusEl.textContent = `✅ Prévia gerada (${reports.length} polo(s)${withImages.length > 0 ? ' • imagem PNG pronta' : ''})`;
     if (outEl) outEl.textContent = texts || 'Nenhum polo encontrado.';
   }
 
