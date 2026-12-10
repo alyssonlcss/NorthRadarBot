@@ -1,7 +1,7 @@
 /**
  * ShiftTableImageRenderer
  *
- * Gera um card HTML estilizado (tema escuro executivo) com a tabela de Tempo Real
+ * Gera um card HTML estilizado (tema claro executivo) com a tabela de Tempo Real
  * da Regra 9 e renderiza para PNG de alta nitidez usando uma janela oculta do Electron.
  */
 
@@ -39,45 +39,46 @@ function buildShiftReportHtml(report) {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    width: 760px;
-    background: #0b1220;
-    color: #e2e8f0;
+    width: 820px;
+    background: #f1f5f9;
+    color: #0f172a;
     font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
-    padding: 20px;
+    padding: 16px;
   }
   .card {
-    background: linear-gradient(180deg, #111c33 0%, #0f172a 100%);
-    border: 1px solid #26344d;
-    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 18px;
     padding: 24px 26px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
   }
   .header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    border-bottom: 1px solid #23314a;
+    border-bottom: 2px solid #e2e8f0;
     padding-bottom: 16px;
-    margin-bottom: 18px;
+    margin-bottom: 20px;
   }
   .title {
-    font-size: 26px;
+    font-size: 34px;
     font-weight: 800;
-    color: #f8fafc;
+    color: #0f172a;
     letter-spacing: 0.3px;
+    line-height: 1.15;
   }
   .subtitle {
     margin-top: 6px;
-    font-size: 16px;
-    color: #94a3b8;
+    font-size: 20px;
+    color: #475569;
   }
   .pill-polo {
-    background: rgba(59, 130, 246, 0.18);
-    border: 1px solid rgba(59, 130, 246, 0.45);
-    color: #60a5fa;
-    padding: 7px 16px;
+    background: #dbeafe;
+    border: 1px solid #93c5fd;
+    color: #1d4ed8;
+    padding: 8px 18px;
     border-radius: 999px;
-    font-size: 15px;
+    font-size: 19px;
     font-weight: 800;
     letter-spacing: 0.6px;
     white-space: nowrap;
@@ -86,87 +87,88 @@ function buildShiftReportHtml(report) {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 12px;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
   }
   .kpi {
-    background: #16233d;
-    border: 1px solid #263654;
-    border-radius: 12px;
-    padding: 13px 15px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 14px 16px;
   }
   .kpi-label {
-    font-size: 13.5px;
+    font-size: 16px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: #94a3b8;
+    color: #475569;
     font-weight: 700;
   }
   .kpi-val {
-    font-size: 32px;
+    font-size: 44px;
     font-weight: 800;
     margin-top: 4px;
-    line-height: 1.1;
+    line-height: 1.08;
   }
   .kpi-sub {
-    font-size: 14px;
-    color: #94a3b8;
-    margin-top: 4px;
+    font-size: 17px;
+    color: #475569;
+    margin-top: 6px;
   }
-  .val-total { color: #38bdf8; }
-  .val-emerg { color: #34d399; }
-  .val-extra { color: #fbbf24; }
-  .section { margin-top: 16px; }
+  .val-total { color: #0284c7; }
+  .val-emerg { color: #059669; }
+  .val-extra { color: #d97706; }
+  .section { margin-top: 18px; }
   .section-title {
-    font-size: 16px;
+    font-size: 21px;
     font-weight: 800;
     letter-spacing: 0.4px;
-    color: #38bdf8;
-    margin-bottom: 10px;
+    color: #0369a1;
+    margin-bottom: 12px;
   }
-  .section-title.forecast { color: #c084fc; }
+  .section-title.forecast { color: #7e22ce; }
   table {
     width: 100%;
     border-collapse: collapse;
     border-radius: 12px;
     overflow: hidden;
-    background: #0f1a2e;
-    border: 1px solid #23314a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
   }
   thead th {
-    background: #1a2946;
-    color: #cbd5e1;
-    font-size: 15px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    padding: 12px 10px;
-    border-bottom: 1px solid #2b3c5c;
-  }
-  tbody td {
-    padding: 12px 10px;
-    font-size: 18px;
-    border-bottom: 1px solid #1b2942;
-    color: #e2e8f0;
-  }
-  tbody tr:nth-child(even) { background: rgba(30, 41, 59, 0.35); }
-  tfoot td {
-    background: #172540;
-    padding: 13px 10px;
+    background: #e2e8f0;
+    color: #1e293b;
     font-size: 18px;
     font-weight: 800;
-    color: #f8fafc;
-    border-top: 2px solid #334a70;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    padding: 14px 8px;
+    border-bottom: 2px solid #cbd5e1;
+    white-space: nowrap;
   }
-  .col-base { text-align: left; font-weight: 700; }
+  tbody td {
+    padding: 14px 8px;
+    font-size: 24px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+  }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  tfoot td {
+    background: #e0f2fe;
+    padding: 15px 8px;
+    font-size: 24px;
+    font-weight: 800;
+    color: #0f172a;
+    border-top: 2px solid #0284c7;
+  }
+  .col-base { text-align: left; font-weight: 700; padding-left: 14px; }
   .col-num { text-align: center; font-variant-numeric: tabular-nums; }
-  .col-total { color: #38bdf8; font-weight: 800; }
-  .col-emerg { color: #34d399; font-weight: 700; }
-  .col-extra { color: #fbbf24; font-weight: 700; }
+  .col-total { color: #0284c7; font-weight: 800; }
+  .col-emerg { color: #059669; font-weight: 700; }
+  .col-extra { color: #d97706; font-weight: 700; }
   .footer {
-    margin-top: 16px;
+    margin-top: 18px;
     display: flex;
     justify-content: space-between;
-    font-size: 13px;
+    font-size: 15px;
     color: #64748b;
   }
 </style>
@@ -253,12 +255,12 @@ async function renderShiftReportPng(report) {
 
   const html = buildShiftReportHtml(report);
   const win = new BrowserWindow({
-    width: 760,
-    height: 820,
+    width: 820,
+    height: 920,
     show: false,
     frame: false,
     transparent: false,
-    backgroundColor: '#0b1220',
+    backgroundColor: '#f1f5f9',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
@@ -274,10 +276,10 @@ async function renderShiftReportPng(report) {
       'Math.ceil(document.body.getBoundingClientRect().height)'
     );
     const safeHeight = Math.max(260, Math.min(1800, Number(contentHeight) || 600));
-    win.setContentSize(760, safeHeight);
+    win.setContentSize(820, safeHeight);
     await new Promise((r) => setTimeout(r, 80));
 
-    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width: 760, height: safeHeight });
+    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width: 820, height: safeHeight });
     const buffer = nativeImg.toPNG();
     if (!buffer || buffer.length === 0) return null;
     return {
