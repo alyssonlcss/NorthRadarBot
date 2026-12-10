@@ -421,17 +421,19 @@ class ShiftTeamsReporter {
     const schedLabel = (report.schedule && report.schedule.label) ? report.schedule.label : 'Equipes em Turno';
     const rt = report.realtime;
 
+    const rtTotalEmTurno = (rt.emergencyTotal || 0) + (rt.extrasTotal || 0);
     const lines = [
       `📋 *EQUIPES EM TURNO — POLO ${report.polo}*`,
       `🕐 *${schedLabel}* | ${report.generatedAtLabel}`,
       '',
       '📊 *TEMPO REAL (AGORA)*',
-      `• *Total Polo:* Emerg: *${rt.emergencyTotal}* (${rt.emergencyPropria} Próprias / ${rt.emergencyParceira} Parceiras) | Extras: *${rt.extrasTotal}*`,
+      `• *Total Polo:* *${rtTotalEmTurno}* | Emerg: *${rt.emergencyTotal}* (${rt.emergencyPropria} Próprias / ${rt.emergencyParceira} Parceiras) | Extras: *${rt.extrasTotal}*`,
       '────────────────────'
     ];
 
     for (const b of rt.bases) {
-      lines.push(`• *${b.baseName}:* Emerg: ${b.emergencyTotal} (${b.emergencyPropria} Próprias / ${b.emergencyParceira} Parceiras) | Extras: ${b.extrasTotal}`);
+      const baseTotal = (b.emergencyTotal || 0) + (b.extrasTotal || 0);
+      lines.push(`• *${b.baseName}:* *${baseTotal}* | Emerg: ${b.emergencyTotal} (${b.emergencyPropria} Próprias / ${b.emergencyParceira} Parceiras) | Extras: ${b.extrasTotal}`);
     }
 
     if (report.forecast) {
