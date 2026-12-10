@@ -291,19 +291,26 @@ function registerEndpointsTestIpc(ipcMain, getDeps) {
       if (source === 'm300') {
         requireEnabled('m300', 'Produtividade M300 (Spotfire)');
         if (!spotfireScraper || !spotfireScraper.isConfigured()) {
-          throw new Error('SPOTFIRE_REPORT_URL / SPOTFIRE_URL não configurada no .env.');
+          throw new Error('SPOTFIRE_BOOKMARK_URL / SPOTFIRE_REPORT_URL não configurada no .env.');
         }
-        const rows = await spotfireScraper.getDeslocamentos(cleanPolo);
+        const extracted = await spotfireScraper.extractBookmarkTables({ forceRefresh: true });
+        const t1 = extracted.table1 || { rowCount: 0, exportMethod: '-' };
+        const t2 = extracted.table2 || { rowCount: 0, exportMethod: '-' };
         return {
           ok: true,
           source,
           statusCode: 200,
           statusText: 'OK',
-          endpoint: spotfireScraper._reportUrl,
+          endpoint: 'Spotfire Bookmark -> Exportação Dinâmica (2 Tabelas JSON)',
           elapsedMs: Date.now() - t0,
-          summary: `${rows.length} linha(s) extraída(s) da tabela M300 (${cleanPolo})`,
-          count: rows.length,
-          data: rows
+          summary: `${extracted.tablesCount} tabela(s) extraída(s) | T1: ${t1.rowCount} linha(s) [${t1.exportMethod || '-'}] | T2: ${t2.rowCount} linha(s) [${t2.exportMethod || '-'}]`,
+          count: (t1.rowCount || 0) + (t2.rowCount || 0),
+          data: {
+            fetchedAt: extracted.fetchedAt,
+            tablesCount: extracted.tablesCount,
+            table1: extracted.table1,
+            table2: extracted.table2
+          }
         };
       }
 

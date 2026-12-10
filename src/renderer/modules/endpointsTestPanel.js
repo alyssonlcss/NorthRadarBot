@@ -87,18 +87,11 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'm300',
-    title: '📊 9. Produtividade M300 — Deslocamentos (Spotfire)',
-    defaultUrl: 'SpotfireScraper.getDeslocamentos(polo)',
-    meta: 'Extrai tabela de deslocamentos M300 (ordens e equipes em turno). Substitui EquipesBrCE quando desativada.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (equipe, ordem, status...)',
-    paramsHtml: `
-      <div class="endpoint-card-params">
-        <select id="epParam_m300_polo" class="form-input" style="max-width: 170px;">
-          <option value="ATLANTICO">Polo: ATLANTICO</option>
-          <option value="DECEN">Polo: DECEN</option>
-          <option value="DNORT">Polo: DNORT</option>
-        </select>
-      </div>`
+    title: '📊 9. Produtividade M300 — Extração 2 Tabelas JSON (Spotfire)',
+    defaultUrl: 'SpotfireScraper.extractBookmarkTables({ forceRefresh: true })',
+    meta: 'Abre o bookmark dinamicamente (sem cookies fixos), gera novo ToolResult para as 2 tabelas e retorna JSON.',
+    searchPlaceholder: '🔍 Pesquisar nas 2 tabelas (equipe, ordem, polo, status...)',
+    paramsHtml: ''
   }
 ];
 

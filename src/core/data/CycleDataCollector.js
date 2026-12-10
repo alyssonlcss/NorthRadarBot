@@ -34,10 +34,13 @@ class CycleDataCollector {
 
     const requiredSources = getRequiredSourcesForRules(cfg, activeRuleKeys);
 
-    // Força 1 renovação limpa do catálogo global do EquipesBrCE no início do ciclo
+    // Força 1 renovação limpa do catálogo global do EquipesBrCE e das tabelas M300 no início do ciclo
     // (os demais polos e regras dentro deste mesmo ciclo reutilizam o cache sem nova request HTTP)
     if (requiredSources.has('equipesBrCe') && this._equipesBrCe && typeof this._equipesBrCe.invalidateRawCache === 'function') {
       this._equipesBrCe.invalidateRawCache();
+    }
+    if (requiredSources.has('m300') && this._spotfire && typeof this._spotfire.invalidateCache === 'function') {
+      this._spotfire.invalidateCache();
     }
 
     return {
