@@ -313,9 +313,22 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       imgsEl.style.display = 'flex';
     }
 
-    const texts = reports.map((r) => (r.imageDataUrl && r.captionText) ? r.captionText : r.messageText).join('\n\n════════════════════════════\n\n');
+    const texts = reports
+      .map((r) => (r.imageDataUrl ? (r.captionText || '') : r.messageText))
+      .filter(Boolean)
+      .join('\n\n════════════════════════════\n\n');
     if (statusEl) statusEl.textContent = `✅ Prévia gerada (${reports.length} polo(s)${withImages.length > 0 ? ' • imagem PNG pronta' : ''})`;
-    if (outEl) outEl.textContent = texts || 'Nenhum polo encontrado.';
+    if (outEl) {
+      if (texts) {
+        outEl.style.display = 'block';
+        outEl.textContent = texts;
+      } else if (withImages.length > 0) {
+        outEl.style.display = 'none';
+      } else {
+        outEl.style.display = 'block';
+        outEl.textContent = 'Nenhum polo encontrado.';
+      }
+    }
   }
 
   async function runSendNowForSlot(idx, btn) {

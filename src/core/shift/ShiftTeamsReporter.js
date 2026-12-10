@@ -451,10 +451,10 @@ class ShiftTeamsReporter {
       const fc = report.forecast;
       lines.push('');
       lines.push(`🔮 *PREVISÃO — TURNO ${fc.shift}*`);
-      lines.push(`• *Total Previsto:* *${fc.total}* (${fc.totalPropria} Próprias / ${fc.totalParceira} Parceiras)`);
+      lines.push(`* Total Previsto: *${fc.total}* (${fc.totalPropria} Próprias | ${fc.totalParceira} Parceiras)`);
       lines.push('────────────────────');
       for (const b of fc.bases) {
-        lines.push(`• *${b.baseName}:* ${b.total} (${b.propria} Próprias / ${b.parceira} Parceiras)`);
+        lines.push(`* ${b.baseName}: *${b.total}* (${b.propria} Próprias | ${b.parceira} Parceiras)`);
       }
     }
 
@@ -462,26 +462,18 @@ class ShiftTeamsReporter {
   }
 
   formatImageCaption(report) {
-    const schedLabel = (report.schedule && report.schedule.label) ? report.schedule.label : 'Equipes em Turno';
-    const rt = report.realtime || {};
-    const rtTotalEmTurno = (rt.emergencyTotal || 0) + (rt.extrasTotal || 0);
-    const lines = [
-      `📋 *EQUIPES EM TURNO — POLO ${report.polo}*`,
-      `🕐 *${schedLabel}* | ${report.generatedAtLabel}`,
-      `👥 *Total em Turno:* *${rtTotalEmTurno}* (Emerg: ${rt.emergencyTotal || 0} | Extras: ${rt.extrasTotal || 0})`
-    ];
-
-    if (report.forecast) {
-      const fc = report.forecast;
-      lines.push('');
-      lines.push(`🔮 *PREVISÃO — TURNO ${fc.shift}*`);
-      lines.push(`• *Total Previsto:* *${fc.total}* (${fc.totalPropria} Próprias / ${fc.totalParceira} Parceiras)`);
-      lines.push('────────────────────');
-      for (const b of fc.bases) {
-        lines.push(`• *${b.baseName}:* ${b.total} (${b.propria} Próprias / ${b.parceira} Parceiras)`);
-      }
+    if (!report || !report.forecast) {
+      return '';
     }
-
+    const fc = report.forecast;
+    const lines = [
+      `🔮 *PREVISÃO — TURNO ${fc.shift}*`,
+      `* Total Previsto: *${fc.total}* (${fc.totalPropria} Próprias | ${fc.totalParceira} Parceiras)`,
+      '────────────────────'
+    ];
+    for (const b of fc.bases) {
+      lines.push(`* ${b.baseName}: *${b.total}* (${b.propria} Próprias | ${b.parceira} Parceiras)`);
+    }
     return lines.join('\n');
   }
 
