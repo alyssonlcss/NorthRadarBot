@@ -3,7 +3,12 @@ const os = require('os');
 const path = require('path');
 const puppeteer = require('puppeteer-core');
 const EdgeProfileManager = require('../auth/EdgeProfileManager');
-const { mapExportRowToDeslocamento } = require('./SpotfireExportParser');
+const {
+  mergePainelWithDeslocamentos,
+  groupEquipesByShiftStatus,
+  buildM300ArtifactsFromEquipes
+} = require('./SpotfireExportParser');
+const { buildEmTurnoPorBase } = require('./SpotfireBaseGrouping');
 const {
   sleep,
   discoverSpotfireTables,
@@ -26,6 +31,11 @@ class SpotfireScraper {
     this._lastResult = null;
     this._lastFetchedAt = 0;
     this._inflight = null;
+
+    // Sessão persistente para evitar relogin/reabertura do Edge a cada ciclo (~2-3s por extração)
+    this._browser = null;
+    this._page = null;
+    this._downloadDir = null;
   }
 
   setStore(configStore) {
@@ -58,10 +68,36 @@ class SpotfireScraper {
     this._lastFetchedAt = 0;
   }
 
+  async shutdown() {
+    if (this._page) {
+      await this._page.close().catch(() => {});
+      this._page = null;
+    }
+    if (this._browser) {
+      await this._browser.close().catch(() => {});
+      this._browser = null;
+    }
+    if (this._downloadDir) {
+      try { fs.rmSync(this._downloadDir, { recursive: true, force: true }); } catch (_) {}
+      this._downloadDir = null;
+    }
+  }
+
   async _isOnLoginPage(page) {
     try {
       if (page.url().toLowerCase().includes('login')) return true;
       return await page.evaluate(() => Boolean(document.querySelector("input[type='password']")));
+    } catch {
+      return false;
+    }
+  }
+
+  async _isSessionAlive() {
+    if (!this._browser || !this._browser.connected) return false;
+    if (!this._page || this._page.isClosed()) return false;
+    try {
+      const ok = await this._page.evaluate(() => !document.querySelector("input[type='password']"));
+      return Boolean(ok);
     } catch {
       return false;
     }
@@ -83,10 +119,8 @@ class SpotfireScraper {
     await page.click(passSel, { clickCount: 3 });
     await page.type(passSel, this._password, { delay: 15 });
 
-    // Marca "Remember me" se existir
     await page.click('form span, input[type="checkbox"]').catch(() => {});
 
-    // Clica no botão de login ou pressiona Enter
     const clickedBtn = await page.evaluate(() => {
       const btn = document.querySelector("button[type='submit'], form button, input[type='submit']");
       if (btn) {
@@ -111,13 +145,13 @@ class SpotfireScraper {
       { timeout: timeoutMs }
     ).catch(() => {});
 
-    // Aguarda pelo menos 1 tabela renderizar (ou até 2 tabelas)
     await page.waitForFunction(() => {
-      const visuals = document.querySelectorAll('.sf-element-visual, .sf-element-table-view, .sfc-canvas');
-      return visuals.length >= 2;
-    }, { timeout: 20000 }).catch(() => {});
+      const t1 = document.querySelector('.sf-element-visual.sfc-graphical-table .sfc-value-cell');
+      const t2 = document.querySelector('.sf-element-visual.sfc-table .sfc-value-cell, .sf-element-visual.sfc-table .sf-element-table-cell');
+      return Boolean(t1 && t2);
+    }, { timeout: 30000 }).catch(() => {});
 
-    await sleep(1200);
+    await sleep(600);
     await page.waitForFunction(
       () => !document.querySelector('.sf-busy'),
       { timeout: 15000 }
@@ -149,13 +183,60 @@ class SpotfireScraper {
     }
   }
 
+  async _ensureReadyPage() {
+    if (await this._isSessionAlive()) {
+      // Aguarda eventual atualização automática do Spotfire terminar
+      await this._page.waitForFunction(() => !document.querySelector('.sf-busy'), { timeout: 15000 }).catch(() => {});
+      return { page: this._page, downloadDir: this._downloadDir, reusedSession: true };
+    }
+
+    await this.shutdown();
+
+    const edgeExec = EdgeProfileManager.getEdgeExecutable();
+    if (!edgeExec) {
+      throw new Error('Microsoft Edge não encontrado para carregar o Spotfire M300.');
+    }
+
+    this._downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nrbot-sf-dl-'));
+    this._browser = await this._launchBrowser(edgeExec);
+    this._page = await this._browser.newPage();
+    await this._page.setExtraHTTPHeaders({
+      'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7'
+    });
+
+    const client = await this._page.target().createCDPSession();
+    try {
+      await client.send('Browser.setDownloadBehavior', {
+        behavior: 'allow',
+        downloadPath: this._downloadDir,
+        eventsEnabled: true
+      });
+    } catch (_) {
+      await client.send('Page.setDownloadBehavior', {
+        behavior: 'allow',
+        downloadPath: this._downloadDir
+      }).catch(() => {});
+    }
+
+    await this._page.goto(this._bookmarkUrl, { waitUntil: 'networkidle2', timeout: 60000 }).catch(() => {});
+
+    if (await this._isOnLoginPage(this._page)) {
+      this._log('AUTH', '🔑 [ProdutividadeM300] Autenticando sessão dinâmica no Spotfire...');
+      await this._doLogin(this._page);
+      await this._page.goto(this._bookmarkUrl, { waitUntil: 'networkidle2', timeout: 60000 }).catch(() => {});
+    }
+
+    await this._waitForSpotfireReady(this._page, 50000);
+    return { page: this._page, downloadDir: this._downloadDir, reusedSession: false };
+  }
+
   /**
-   * Abre dinamicamente o bookmark do Spotfire (sem cookies fixos),
-   * dispara a exportação das 2 tabelas gerando sempre um novo ToolResult para cada uma,
-   * e retorna o corpo completo em JSON.
+   * Extrai dinamicamente as 2 tabelas do bookmark (sempre gerando um novo ToolResult para cada uma),
+   * reutilizando a sessão aberta em background para máxima velocidade (~2-3s após inicialização).
    */
   async extractBookmarkTables({ forceRefresh = false } = {}) {
     if (!this.isSourceEnabled()) {
+      await this.shutdown();
       throw new Error('Fonte Produtividade M300 (Spotfire) desativada nas configurações gerais (login bloqueado).');
     }
     if (!this.isConfigured()) {
@@ -170,7 +251,17 @@ class SpotfireScraper {
       return this._inflight;
     }
 
-    const runPromise = this._executeBookmarkExtraction();
+    const runPromise = (async () => {
+      try {
+        return await this._executeBookmarkExtraction();
+      } catch (firstErr) {
+        // Se a sessão persistente caiu/expirou, recria 1 vez automaticamente
+        this._log('WARN', `[ProdutividadeM300] Recriando sessão Spotfire após falha: ${firstErr.message}`);
+        await this.shutdown();
+        return await this._executeBookmarkExtraction();
+      }
+    })();
+
     this._inflight = runPromise;
     try {
       const result = await runPromise;
@@ -183,110 +274,119 @@ class SpotfireScraper {
   }
 
   async _executeBookmarkExtraction() {
-    const edgeExec = EdgeProfileManager.getEdgeExecutable();
-    if (!edgeExec) {
-      throw new Error('Microsoft Edge não encontrado para carregar o Spotfire M300.');
+    const { page, downloadDir, reusedSession } = await this._ensureReadyPage();
+
+    const discovered = await discoverSpotfireTables(page);
+    const targetTables = discovered.slice(0, 2);
+
+    if (targetTables.length === 0) {
+      throw new Error('Nenhuma tabela visível encontrada no bookmark do Spotfire após carregamento.');
     }
 
-    const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nrbot-sf-dl-'));
-    let browser = null;
+    // Limpa qualquer marcação (marking) prévia no Spotfire para evitar que Deslocamentos venha filtrado por 1 equipe
+    await page.keyboard.down('Control').catch(() => {});
+    await page.keyboard.down('Shift').catch(() => {});
+    await page.keyboard.press('KeyA').catch(() => {});
+    await page.keyboard.up('Shift').catch(() => {});
+    await page.keyboard.up('Control').catch(() => {});
+    await sleep(300);
 
-    try {
-      browser = await this._launchBrowser(edgeExec);
-      const page = await browser.newPage();
-      await page.setExtraHTTPHeaders({
-        'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7'
-      });
+    // Exporta Deslocamentos (table2) ANTES de Painel Acompanhamento (table1),
+    // pois o clique direito no Painel Acompanhamento pode marcar 1 linha e filtrar Deslocamentos!
+    const exportOrder = targetTables.length >= 2
+      ? [
+          { slot: 1, meta: targetTables[1] },
+          { slot: 0, meta: targetTables[0] }
+        ]
+      : [{ slot: 0, meta: targetTables[0] }];
 
-      // Configura download automático para diretório efêmero via CDP
-      const client = await page.target().createCDPSession();
-      try {
-        await client.send('Browser.setDownloadBehavior', {
-          behavior: 'allow',
-          downloadPath: downloadDir,
-          eventsEnabled: true
-        });
-      } catch (_) {
-        await client.send('Page.setDownloadBehavior', {
-          behavior: 'allow',
-          downloadPath: downloadDir
-        }).catch(() => {});
-      }
-
-      // 1. Navega para o bookmark (abre sessão dinâmica, sem waid fixo)
-      await page.goto(this._bookmarkUrl, { waitUntil: 'networkidle2', timeout: 60000 }).catch(() => {});
-
-      // 2. Autentica dinamicamente se redirecionado para a tela de login
-      if (await this._isOnLoginPage(page)) {
-        this._log('AUTH', '🔑 [ProdutividadeM300] Autenticando sessão dinâmica no Spotfire...');
-        await this._doLogin(page);
-        await page.goto(this._bookmarkUrl, { waitUntil: 'networkidle2', timeout: 60000 }).catch(() => {});
-      }
-
-      // 3. Aguarda carregamento completo das visualizações do bookmark
-      await this._waitForSpotfireReady(page, 50000);
-
-      // 4. Descobre as 2 tabelas renderizadas no painel
-      const discovered = await discoverSpotfireTables(page);
-      const targetTables = discovered.slice(0, 2);
-
-      if (targetTables.length === 0) {
-        throw new Error('Nenhuma tabela visível encontrada no bookmark do Spotfire após carregamento.');
-      }
-
-      const exportedTables = [];
-      for (let i = 0; i < targetTables.length; i++) {
-        const tblResult = await exportSingleTable(page, targetTables[i], i, downloadDir);
-        exportedTables.push(tblResult);
-        await sleep(400);
-      }
-
-      return {
-        fetchedAt: new Date().toISOString(),
-        tablesCount: exportedTables.length,
-        table1: exportedTables[0] || { index: 1, title: 'Tabela 1', headers: [], rowCount: 0, rows: [] },
-        table2: exportedTables[1] || { index: 2, title: 'Tabela 2', headers: [], rowCount: 0, rows: [] },
-        tables: exportedTables
-      };
-    } finally {
-      if (browser) await browser.close().catch(() => {});
-      try {
-        fs.rmSync(downloadDir, { recursive: true, force: true });
-      } catch (_) {}
+    const exportedTables = new Array(targetTables.length);
+    for (const step of exportOrder) {
+      const tblResult = await exportSingleTable(page, step.meta, step.slot, downloadDir);
+      exportedTables[step.slot] = tblResult;
+      await sleep(250);
     }
+
+    // Limpa novamente a marcação deixada pelo clique no Painel Acompanhamento para a próxima extração
+    await page.keyboard.down('Control').catch(() => {});
+    await page.keyboard.down('Shift').catch(() => {});
+    await page.keyboard.press('KeyA').catch(() => {});
+    await page.keyboard.up('Shift').catch(() => {});
+    await page.keyboard.up('Control').catch(() => {});
+
+    return {
+      fetchedAt: new Date().toISOString(),
+      reusedSession,
+      tablesCount: exportedTables.length,
+      table1: exportedTables[0] || { index: 1, title: 'Tabela 1', headers: [], rowCount: 0, rows: [] },
+      table2: exportedTables[1] || { index: 2, title: 'Tabela 2', headers: [], rowCount: 0, rows: [] },
+      tables: exportedTables
+    };
   }
 
   /**
-   * Retorna os deslocamentos consolidados a partir das 2 tabelas do M300
-   * (usado por RulesEngine e ShiftTeamsReporter, reutilizando a extração única do ciclo).
+   * Método principal do M300 para as regras de avisos:
+   * Mescla Painel Acompanhamento (table1) com Deslocamentos (table2) pelo campo "Equipe",
+   * adiciona `ordens: []` dentro de cada equipe e separa em 3 blocos:
+   * `emTurno`, `turnoFuturo` e `turnoFinalizado`.
    */
-  async getDeslocamentos(polo = '') {
+  async getEquipesComOrdens({ forceRefresh = false } = {}) {
+    const payload = await this.extractBookmarkTables({ forceRefresh });
+    const painelRows = (payload.table1 && Array.isArray(payload.table1.rows)) ? payload.table1.rows : [];
+    const deslRows = (payload.table2 && Array.isArray(payload.table2.rows)) ? payload.table2.rows : [];
+    const equipes = mergePainelWithDeslocamentos(painelRows, deslRows);
+    const grouped = groupEquipesByShiftStatus(equipes, new Date());
+    const cfg = (this._store && typeof this._store.getConfig === 'function') ? this._store.getConfig() : {};
+    const byBase = buildEmTurnoPorBase(grouped.emTurno, { keywords: cfg.keywords || {} });
+
+    return {
+      fetchedAt: payload.fetchedAt,
+      reusedSession: Boolean(payload.reusedSession),
+      resumo: grouped.resumo,
+      table1Meta: {
+        title: payload.table1?.title || 'Painel Acompanhamento',
+        exportMethod: payload.table1?.exportMethod || null,
+        rowCount: painelRows.length,
+        toolResultUrl: payload.table1?.toolResultUrl || null
+      },
+      table2Meta: {
+        title: payload.table2?.title || 'Deslocamentos',
+        exportMethod: payload.table2?.exportMethod || null,
+        rowCount: deslRows.length,
+        toolResultUrl: payload.table2?.toolResultUrl || null
+      },
+      emTurnoPorBase: byBase.emTurnoPorBase,
+      emTurno: byBase.emTurno,
+      turnoFuturo: grouped.turnoFuturo,
+      turnoFinalizado: grouped.turnoFinalizado
+    };
+  }
+
+  /**
+   * Retorna os artefatos prontos para um polo (equipes com ordens[], deslocamentos flat e teamsInfoMap)
+   * reutilizando a extração única do ciclo.
+   */
+  async getM300PoloData(polo = '', { forceRefresh = false } = {}) {
     if (!this.isSourceEnabled() || !this.isConfigured()) {
-      return [];
+      return { equipes: [], deslocamentos: [], teamsInfoMap: {} };
     }
-
     try {
-      const payload = await this.extractBookmarkTables({ forceRefresh: false });
-      const allRawRows = [
-        ...((payload.table1 && Array.isArray(payload.table1.rows)) ? payload.table1.rows : []),
-        ...((payload.table2 && Array.isArray(payload.table2.rows)) ? payload.table2.rows : [])
+      const merged = await this.getEquipesComOrdens({ forceRefresh });
+      const allEquipes = [
+        ...(merged.emTurno || []),
+        ...(merged.turnoFuturo || []),
+        ...(merged.turnoFinalizado || [])
       ];
-
-      const mapped = [];
-      const targetPolo = String(polo || '').trim().toUpperCase();
-      for (const raw of allRawRows) {
-        const item = mapExportRowToDeslocamento(raw);
-        if (!item) continue;
-        if (targetPolo && item.polo && !String(item.polo).toUpperCase().includes(targetPolo)) {
-          continue;
-        }
-        mapped.push(item);
-      }
-      return mapped;
+      return buildM300ArtifactsFromEquipes(allEquipes, polo);
     } catch (err) {
-      this._log('WARN', `[SpotfireScraper] Falha ao extrair tabelas M300: ${err.message}`);
-      return [];
+      this._log('WARN', `[SpotfireScraper] Falha ao extrair equipes com ordens M300: ${err.message}`);
+      return { equipes: [], deslocamentos: [], teamsInfoMap: {} };
     }
+  }
+
+  async getDeslocamentos(polo = '') {
+    const data = await this.getM300PoloData(polo, { forceRefresh: false });
+    return data.deslocamentos || [];
   }
 }
 

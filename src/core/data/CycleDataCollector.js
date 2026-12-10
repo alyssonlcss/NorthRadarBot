@@ -125,31 +125,38 @@ class CycleDataCollector {
       return cycleCtx.m300ByPolo.get(pKey);
     }
 
+    const emptyData = { equipes: [], deslocamentos: [], teamsInfoMap: {} };
     if (
       !cycleCtx.requiredSources.has('m300') ||
       !this._spotfire ||
       !this._spotfire.isConfigured() ||
       !isSourceGloballyEnabled(cycleCtx.cfg, 'm300')
     ) {
-      cycleCtx.m300ByPolo.set(pKey, []);
-      return [];
+      cycleCtx.m300ByPolo.set(pKey, emptyData);
+      return emptyData;
     }
 
     const t0 = Date.now();
     try {
-      const rows = await this._spotfire.getDeslocamentos(pKey);
+      const m300Data = typeof this._spotfire.getM300PoloData === 'function'
+        ? await this._spotfire.getM300PoloData(pKey)
+        : { equipes: [], deslocamentos: await this._spotfire.getDeslocamentos(pKey), teamsInfoMap: {} };
       const elapsed = Date.now() - t0;
-      const list = Array.isArray(rows) ? rows : [];
+      const normalized = {
+        equipes: Array.isArray(m300Data && m300Data.equipes) ? m300Data.equipes : [],
+        deslocamentos: Array.isArray(m300Data && m300Data.deslocamentos) ? m300Data.deslocamentos : [],
+        teamsInfoMap: (m300Data && m300Data.teamsInfoMap) || {}
+      };
       this._store.addLog(
         'INFO',
-        `[ProdutividadeM300] Polo ${pKey}: ${list.length} registro(s) de deslocamento extraídos (${elapsed}ms).`
+        `[ProdutividadeM300] Polo ${pKey}: ${normalized.equipes.length} equipe(s) e ${normalized.deslocamentos.length} deslocamento(s) consolidados (${elapsed}ms).`
       );
-      cycleCtx.m300ByPolo.set(pKey, list);
-      return list;
+      cycleCtx.m300ByPolo.set(pKey, normalized);
+      return normalized;
     } catch (err) {
       this._store.addLog('WARN', `[ProdutividadeM300] Falha ao consultar Spotfire M300: ${err.message}`);
-      cycleCtx.m300ByPolo.set(pKey, []);
-      return [];
+      cycleCtx.m300ByPolo.set(pKey, emptyData);
+      return emptyData;
     }
   }
 
@@ -187,11 +194,16 @@ class CycleDataCollector {
   async collectPolo(cycleCtx, polo) {
     const incidencias = await this.getOpenviewForPolo(cycleCtx, polo);
     const ebData = await this.getEquipesBrCeForPolo(cycleCtx, polo);
-    const deslocamentosM300 = await this.getM300ForPolo(cycleCtx, polo);
+    const m300Data = await this.getM300ForPolo(cycleCtx, polo);
+    const deslocamentosM300 = Array.isArray(m300Data) ? m300Data : (m300Data.deslocamentos || []);
 
     let teamsInfoMap = {};
+    // Base do M300 (equipes com ordens[]) garante funcionamento completo mesmo quando EquipesBrCE estiver desativada
+    if (m300Data && m300Data.teamsInfoMap) {
+      Object.assign(teamsInfoMap, m300Data.teamsInfoMap);
+    }
     if (ebData) {
-      teamsInfoMap = ebData.teamsInfoMap || {};
+      Object.assign(teamsInfoMap, ebData.teamsInfoMap || {});
       if (incidencias.length > 0 && this._equipesBrCe) {
         const enrichedCount = await this._equipesBrCe.enrichIncidencias(incidencias, ebData);
         this._store.addLog(

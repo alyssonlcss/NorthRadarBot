@@ -225,8 +225,304 @@ function mapExportRowToDeslocamento(row) {
   };
 }
 
+function cleanSpotfireCellValue(val) {
+  if (val == null) return '';
+  const s = String(val).trim();
+  return s === '(Empty)' ? '' : s;
+}
+
+function cleanSpotfireRow(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row || {})) {
+    out[k] = cleanSpotfireCellValue(v);
+  }
+  return out;
+}
+
+/**
+ * Associa a tabela Deslocamentos (table2) dentro de cada equipe do Painel Acompanhamento (table1)
+ * pelo campo "Equipe", adicionando o array `ordens: []` em cada equipe.
+ */
+function mergePainelWithDeslocamentos(painelRows = [], deslocamentosRows = []) {
+  const ordensByEquipe = new Map();
+
+  for (const rawDesl of (Array.isArray(deslocamentosRows) ? deslocamentosRows : [])) {
+    const desl = cleanSpotfireRow(rawDesl);
+    const eqName = String(desl.Equipe || desl.equipe || '').trim();
+    if (!eqName) continue;
+    const eqKey = eqName.toUpperCase();
+    const ord = String(desl.Ordem || desl.ordem || '').trim();
+    if (!ord) continue;
+
+    if (!ordensByEquipe.has(eqKey)) ordensByEquipe.set(eqKey, []);
+    ordensByEquipe.get(eqKey).push(desl);
+  }
+
+  const equipes = [];
+  const seenEquipes = new Set();
+
+  for (const rawPainel of (Array.isArray(painelRows) ? painelRows : [])) {
+    const painel = cleanSpotfireRow(rawPainel);
+    const eqName = String(painel.Equipe || painel.equipe || '').trim();
+    if (!eqName) continue;
+    const eqKey = eqName.toUpperCase();
+    seenEquipes.add(eqKey);
+
+    equipes.push({
+      ...painel,
+      ordens: ordensByEquipe.get(eqKey) || []
+    });
+  }
+
+  // Inclui eventual equipe que apareceu só em Deslocamentos mas não no Painel
+  for (const [eqKey, ordList] of ordensByEquipe.entries()) {
+    if (seenEquipes.has(eqKey)) continue;
+    equipes.push({
+      Equipe: eqKey,
+      ordens: ordList
+    });
+  }
+
+  return equipes;
+}
+
+function parseHHMMToMinutes(val) {
+  const m = String(val || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function hasActiveOrderInList(ordens = []) {
+  if (!Array.isArray(ordens) || ordens.length === 0) return false;
+  return ordens.some((o) => {
+    if (!o) return false;
+    if (String(o['Em Atendimento'] || '').trim() === '1') return true;
+    const lib = String(o.liberada || o.Liberada || '').trim();
+    if (lib) return false;
+    const hasStage = Boolean(
+      String(o['No Local'] || '').trim() ||
+      String(o['A Caminho'] || '').trim() ||
+      String(o.Despachado || '').trim()
+    );
+    return hasStage;
+  });
+}
+
+/**
+ * Classifica uma equipe do Painel Acompanhamento (+ ordens[]) em:
+ * - emTurno
+ * - turnoAindaComecara
+ * - turnoFinalizado
+ */
+function classifyEquipeShiftStatus(eq, nowDate = new Date()) {
+  const emTrabalho = String(eq && eq['Em Trabalho'] || '').trim().toUpperCase() === 'SIM';
+  const login = String(eq && eq.Login || '').trim();
+  const logoff = String(eq && eq.LogOff || '').trim();
+  const inicioCalend = String(eq && (eq['Inicio Calendário'] || eq['Início Calendário']) || '').trim();
+  const ordens = Array.isArray(eq && eq.ordens) ? eq.ordens : [];
+  const hasActiveOrder = hasActiveOrderInList(ordens);
+
+  // 1. Em Turno
+  if (emTrabalho) {
+    return { bucket: 'emTurno', statusTurno: 'EM_TURNO', motivoTurno: 'Em Trabalho = Sim' };
+  }
+  if (hasActiveOrder) {
+    return { bucket: 'emTurno', statusTurno: 'EM_TURNO', motivoTurno: 'Ordem ativa em deslocamento/atendimento' };
+  }
+  if (login && !logoff) {
+    return { bucket: 'emTurno', statusTurno: 'EM_TURNO', motivoTurno: 'Login ativo sem LogOff' };
+  }
+
+  // 2. Turno Futuro (Início Calendário futuro e sem ordens no dia)
+  const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const inicioMin = parseHHMMToMinutes(inicioCalend);
+  if (inicioMin !== null && inicioMin > nowMin && ordens.length === 0) {
+    return {
+      bucket: 'turnoFuturo',
+      statusTurno: 'TURNO_FUTURO',
+      motivoTurno: logoff
+        ? `Início previsto às ${inicioCalend} (logoff residual às ${logoff})`
+        : `Início previsto às ${inicioCalend}`
+    };
+  }
+
+  // 3. Turno Finalizado (ou não apresentada)
+  if (logoff) {
+    return { bucket: 'turnoFinalizado', statusTurno: 'TURNO_FINALIZADO', motivoTurno: `LogOff às ${logoff}` };
+  }
+  if (!login && ordens.length === 0) {
+    return { bucket: 'turnoFinalizado', statusTurno: 'NAO_APRESENTADA', motivoTurno: 'Sem login / não se apresentou' };
+  }
+  return { bucket: 'turnoFinalizado', statusTurno: 'TURNO_FINALIZADO', motivoTurno: 'Turno encerrado' };
+}
+
+function groupEquipesByShiftStatus(equipes = [], nowDate = new Date()) {
+  const emTurno = [];
+  const turnoFuturo = [];
+  const turnoFinalizado = [];
+  let totalOrdens = 0;
+
+  for (const eq of (Array.isArray(equipes) ? equipes : [])) {
+    const cls = classifyEquipeShiftStatus(eq, nowDate);
+    const enriched = {
+      ...eq,
+      statusTurno: cls.statusTurno,
+      motivoTurno: cls.motivoTurno
+    };
+    totalOrdens += Array.isArray(eq.ordens) ? eq.ordens.length : 0;
+
+    if (cls.bucket === 'emTurno') emTurno.push(enriched);
+    else if (cls.bucket === 'turnoFuturo') turnoFuturo.push(enriched);
+    else turnoFinalizado.push(enriched);
+  }
+
+  return {
+    resumo: {
+      totalEquipes: emTurno.length + turnoFuturo.length + turnoFinalizado.length,
+      emTurno: emTurno.length,
+      turnoFuturo: turnoFuturo.length,
+      turnoFinalizado: turnoFinalizado.length,
+      totalOrdens
+    },
+    emTurno,
+    turnoFuturo,
+    turnoFinalizado
+  };
+}
+
+/**
+ * Converte o array unificado `equipes` (Painel + ordens[]) nos artefatos usados
+ * por RulesEngine, DeslocamentosConsolidator e ShiftTeamsReporter.
+ */
+function buildM300ArtifactsFromEquipes(equipes = [], poloFilter = '') {
+  const targetPolo = String(poloFilter || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .trim().toUpperCase();
+
+  const deslocamentos = [];
+  const teamsInfoMap = {};
+  const filteredEquipes = [];
+
+  for (const eq of (Array.isArray(equipes) ? equipes : [])) {
+    const eqName = String(eq.Equipe || eq.equipe || '').trim();
+    if (!eqName) continue;
+    const eqUpper = eqName.toUpperCase();
+
+    const baseDapNorm = String(eq['Base DAP'] || eq.polo || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .trim().toUpperCase();
+    if (targetPolo && baseDapNorm && !baseDapNorm.includes(targetPolo)) {
+      continue;
+    }
+
+    const shiftCls = classifyEquipeShiftStatus(eq);
+    const enrichedEq = { ...eq, statusTurno: shiftCls.statusTurno, motivoTurno: shiftCls.motivoTurno };
+    filteredEquipes.push(enrichedEq);
+
+    const ordens = Array.isArray(eq.ordens) ? eq.ordens : [];
+    const statusDesloc = String(eq['Status Desloc'] || '').trim();
+    const emTrabalho = shiftCls.bucket === 'emTurno';
+    const login = String(eq.Login || '').trim();
+    const logoff = String(eq.LogOff || '').trim();
+    const fimCalend = String(eq['Fim calendário'] || eq['Fim Calendário'] || '').trim();
+    const inicioCalend = String(eq['Inicio Calendário'] || eq['Início Calendário'] || '').trim();
+    const placa = String(eq.Placa || '').trim();
+
+    const incidents = [];
+    for (const o of ordens) {
+      const ordNum = String(o.Ordem || o.ordem || '').trim();
+      const desp = String(o.Despachado || '').trim();
+      const aCam = String(o['A Caminho'] || '').trim();
+      const noLoc = String(o['No Local'] || '').trim();
+      const lib = String(o.liberada || o.Liberada || '').trim();
+
+      deslocamentos.push({
+        ...o,
+        equipe: eqName,
+        ordem: ordNum,
+        polo: eq['Base DAP'] || '',
+        filial: eq.Base || '',
+        eqStatus: statusDesloc,
+        acionada: desp,
+        despachado: desp,
+        emDeslocamento: aCam,
+        aCaminho: aCam,
+        noLocal: noLoc,
+        liberada: lib,
+        emTrabalho,
+        login,
+        logoff
+      });
+
+      if (ordNum) {
+        incidents.push({
+          ordem: ordNum,
+          ORDEM: ordNum,
+          assigned_raw: desp || null,
+          dispatched_raw: aCam || null,
+          arrival_raw: noLoc || null,
+          released_raw: lib || null,
+          status: lib ? 'CONCLUIDA' : (noLoc ? 'NO LOCAL' : (aCam ? 'A CAMINHO' : (desp ? 'DESPACHADA' : statusDesloc)))
+        });
+      }
+    }
+
+    // Também inclui a equipe em deslocamentos mesmo se ainda não tiver ordens, caso esteja em turno
+    if (ordens.length === 0 && emTrabalho) {
+      deslocamentos.push({
+        equipe: eqName,
+        ordem: '',
+        polo: eq['Base DAP'] || '',
+        filial: eq.Base || '',
+        eqStatus: statusDesloc,
+        acionada: '',
+        despachado: '',
+        emDeslocamento: '',
+        aCaminho: '',
+        noLocal: '',
+        liberada: '',
+        emTrabalho,
+        login,
+        logoff
+      });
+    }
+
+    const teamInfo = {
+      team: eqName,
+      filial: eq.Base || 'N/D',
+      status: statusDesloc || (emTrabalho ? 'Ativa' : 'Fora de Turno'),
+      plate: placa || 'N/A',
+      shiftStart: login || '-',
+      shiftEnd: fimCalend || '-',
+      scheduledStart: inicioCalend || '-',
+      logoff: logoff || null,
+      emTrabalho,
+      tipoEquipe: eq['Tipo Equipe'] || '',
+      baseDap: eq['Base DAP'] || '',
+      onBreak: /refei[cç][aã]o|intervalo/i.test(statusDesloc),
+      incidents
+    };
+    teamsInfoMap[eqName] = teamInfo;
+    teamsInfoMap[eqUpper] = teamInfo;
+  }
+
+  return {
+    equipes: filteredEquipes,
+    deslocamentos,
+    teamsInfoMap
+  };
+}
+
 module.exports = {
   decodeSpotfireBuffer,
   parseDelimitedTextToJson,
-  mapExportRowToDeslocamento
+  mapExportRowToDeslocamento,
+  cleanSpotfireCellValue,
+  mergePainelWithDeslocamentos,
+  classifyEquipeShiftStatus,
+  groupEquipesByShiftStatus,
+  buildM300ArtifactsFromEquipes
 };

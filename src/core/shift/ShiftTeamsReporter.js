@@ -197,16 +197,37 @@ class ShiftTeamsReporter {
       merged = await this._equipesBrCe.getEquipesIncidencias(polo);
     }
 
+    let m300Merged = options.m300Merged || null;
+    if (!m300Merged && useM300 && this._spotfire && this._spotfire.isConfigured() && typeof this._spotfire.getEquipesComOrdens === 'function') {
+      m300Merged = await this._spotfire.getEquipesComOrdens({ forceRefresh: false }).catch(() => null);
+    }
+
     let m300Rows = options.deslocamentosM300 || null;
     if (!m300Rows) {
       if (useM300) {
-        const cachedM300 = this._lastM300ByPolo.get(polo);
-        if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
-          m300Rows = cachedM300.rows;
-        } else if ((options.fetchM300IfStale || !useEb) && this._spotfire && this._spotfire.isConfigured()) {
-          m300Rows = await this._spotfire.getDeslocamentos(polo).catch(() => []);
+        if (m300Merged) {
+          // Registra ordens de hoje (emTurno + turnoFinalizado) para contabilizar extras que atuaram hoje
+          const allTodayM300 = [...(m300Merged.emTurno || []), ...(m300Merged.turnoFinalizado || [])];
+          m300Rows = [];
+          for (const eq of allTodayM300) {
+            const ordList = Array.isArray(eq.ordens) ? eq.ordens : [];
+            if (ordList.length > 0) {
+              for (const o of ordList) {
+                m300Rows.push({ equipe: eq.Equipe, ordem: o.Ordem, filial: eq.Base, emTrabalho: eq.statusTurno === 'EM_TURNO' });
+              }
+            } else if (eq.statusTurno === 'EM_TURNO') {
+              m300Rows.push({ equipe: eq.Equipe, ordem: '', filial: eq.Base, emTrabalho: true });
+            }
+          }
         } else {
-          m300Rows = cachedM300 ? cachedM300.rows : [];
+          const cachedM300 = this._lastM300ByPolo.get(polo);
+          if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
+            m300Rows = cachedM300.rows;
+          } else if ((options.fetchM300IfStale || !useEb) && this._spotfire && this._spotfire.isConfigured()) {
+            m300Rows = await this._spotfire.getDeslocamentos(polo).catch(() => []);
+          } else {
+            m300Rows = cachedM300 ? cachedM300.rows : [];
+          }
         }
       } else {
         m300Rows = [];
@@ -264,12 +285,38 @@ class ShiftTeamsReporter {
       }
     }
 
-    // Quando Produtividade M300 está ativa (especialmente se EquipesBrCE estiver desativada),
-    // contabiliza todas as equipes em turno presentes na tabela de deslocamentos M300.
-    if (useM300 && Array.isArray(m300Rows)) {
+    // Quando Produtividade M300 está ativa, alimenta diretamente do bloco `emTurno`
+    // de getEquipesComOrdens() (separado por base via polos.json, SEM mexer na previsão manual).
+    const finishedM300Set = new Set(
+      (m300Merged && Array.isArray(m300Merged.turnoFinalizado) ? m300Merged.turnoFinalizado : [])
+        .map((e) => String((e && (e.Equipe || e.equipe)) || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+
+    if (useM300 && m300Merged && Array.isArray(m300Merged.emTurno)) {
+      for (const eq of m300Merged.emTurno) {
+        const eqName = String((eq && (eq.Equipe || eq.equipe)) || '').trim();
+        if (!eqName || eqName === '-' || eqName === '—') continue;
+        const cls = this._classifyTeam(eqName, (eq && eq.Base) || '', poloObj, extraTags, keywords);
+        if (!cls || seenTeams.has(cls.team)) continue;
+        seenTeams.add(cls.team);
+
+        const bucket = basesMap.get(cls.baseName);
+        if (!bucket) continue;
+
+        if (cls.category === 'emergency') {
+          if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
+          else bucket.emergencyParceira.add(cls.team);
+        } else {
+          // Toda equipe extra presente em m300Merged.emTurno está efetivamente em turno agora
+          bucket.extrasActive.add(cls.team);
+        }
+      }
+    } else if (useM300 && Array.isArray(m300Rows)) {
       for (const row of m300Rows) {
         const eqName = String((row && (row.equipe || row.team || row.Equipe)) || '').trim();
         if (!eqName || eqName === '-' || eqName === '—') continue;
+        if (row && row.emTrabalho === false) continue;
         const cls = this._classifyTeam(eqName, (row && row.filial) || '', poloObj, extraTags, keywords);
         if (!cls || seenTeams.has(cls.team)) continue;
         seenTeams.add(cls.team);
@@ -280,21 +327,24 @@ class ShiftTeamsReporter {
         if (cls.category === 'emergency') {
           if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
           else bucket.emergencyParceira.add(cls.team);
-        } else if (dailyOrderedSet.has(cls.team)) {
+        } else if (dailyOrderedSet.has(cls.team) || (row && row.ordem)) {
           bucket.extrasActive.add(cls.team);
         }
       }
     }
 
-    // Também inclui equipes extras que atuaram hoje (via M300 ou ciclo anterior), mesmo que já não estejam ativas no /cached agora
-    for (const teamName of dailyOrderedSet) {
-      if (seenTeams.has(teamName)) continue;
-      const cls = this._classifyTeam(teamName, '', poloObj, extraTags, keywords);
-      if (!cls || cls.category !== 'extra') continue;
-      const bucket = basesMap.get(cls.baseName);
-      if (bucket) {
-        bucket.extrasActive.add(cls.team);
-        seenTeams.add(cls.team);
+    // Só complementa com dailyOrderedSet quando NÃO estamos usando exclusivamente o M300 em tempo real
+    // (e nunca reintroduz equipes que o M300 confirmou como turnoFinalizado/LogOff)
+    if (useEb) {
+      for (const teamName of dailyOrderedSet) {
+        if (seenTeams.has(teamName) || finishedM300Set.has(teamName)) continue;
+        const cls = this._classifyTeam(teamName, '', poloObj, extraTags, keywords);
+        if (!cls || cls.category !== 'extra') continue;
+        const bucket = basesMap.get(cls.baseName);
+        if (bucket) {
+          bucket.extrasActive.add(cls.team);
+          seenTeams.add(cls.team);
+        }
       }
     }
 

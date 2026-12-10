@@ -87,10 +87,10 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'm300',
-    title: '📊 9. Produtividade M300 — Extração 2 Tabelas JSON (Spotfire)',
-    defaultUrl: 'SpotfireScraper.extractBookmarkTables({ forceRefresh: true })',
-    meta: 'Abre o bookmark dinamicamente (sem cookies fixos), gera novo ToolResult para as 2 tabelas e retorna JSON.',
-    searchPlaceholder: '🔍 Pesquisar nas 2 tabelas (equipe, ordem, polo, status...)',
+    title: '📊 9. Produtividade M300 — Equipes + ordens[] (Spotfire)',
+    defaultUrl: 'SpotfireScraper.getEquipesComOrdens({ forceRefresh: true })',
+    meta: 'Mescla Painel Acompanhamento + Deslocamentos por "Equipe" adicionando ordens[] em cada equipe (método usado nas regras).',
+    searchPlaceholder: '🔍 Pesquisar (equipe, ordem, Base DAP, Status Desloc, Em Trabalho...)',
     paramsHtml: ''
   }
 ];

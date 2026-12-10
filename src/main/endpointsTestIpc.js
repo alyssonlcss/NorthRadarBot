@@ -293,24 +293,18 @@ function registerEndpointsTestIpc(ipcMain, getDeps) {
         if (!spotfireScraper || !spotfireScraper.isConfigured()) {
           throw new Error('SPOTFIRE_BOOKMARK_URL / SPOTFIRE_REPORT_URL não configurada no .env.');
         }
-        const extracted = await spotfireScraper.extractBookmarkTables({ forceRefresh: true });
-        const t1 = extracted.table1 || { rowCount: 0, exportMethod: '-' };
-        const t2 = extracted.table2 || { rowCount: 0, exportMethod: '-' };
+        const merged = await spotfireScraper.getEquipesComOrdens({ forceRefresh: true });
+        const r = merged.resumo || {};
         return {
           ok: true,
           source,
           statusCode: 200,
           statusText: 'OK',
-          endpoint: 'Spotfire Bookmark -> Exportação Dinâmica (2 Tabelas JSON)',
+          endpoint: 'SpotfireScraper.getEquipesComOrdens() (Em Turno | Turno Futuro | Turno Finalizado)',
           elapsedMs: Date.now() - t0,
-          summary: `${extracted.tablesCount} tabela(s) extraída(s) | T1: ${t1.rowCount} linha(s) [${t1.exportMethod || '-'}] | T2: ${t2.rowCount} linha(s) [${t2.exportMethod || '-'}]`,
-          count: (t1.rowCount || 0) + (t2.rowCount || 0),
-          data: {
-            fetchedAt: extracted.fetchedAt,
-            tablesCount: extracted.tablesCount,
-            table1: extracted.table1,
-            table2: extracted.table2
-          }
+          summary: `${r.totalEquipes || 0} equipe(s) | Em Turno: ${r.emTurno || 0} | Turno Futuro: ${r.turnoFuturo || 0} | Finalizado: ${r.turnoFinalizado || 0} | ${r.totalOrdens || 0} ordem(ns)`,
+          count: r.totalEquipes || 0,
+          data: merged
         };
       }
 

@@ -208,6 +208,11 @@ function updateTrayMenu() {
 
 app.on('before-quit', async () => {
   app.isQuitting = true;
+  if (spotfireScraper) {
+    try {
+      await spotfireScraper.shutdown();
+    } catch (_) {}
+  }
   if (whatsappClient) {
     try {
       await whatsappClient.stop();
@@ -245,6 +250,9 @@ ipcMain.handle('save-config', (event, newConfig) => {
   const saved = configStore.saveConfig(newConfig);
   if (alertDaemon && typeof alertDaemon.refreshSchedule === 'function') {
     alertDaemon.refreshSchedule();
+  }
+  if (spotfireScraper && !configStore.isSourceEnabled('m300')) {
+    spotfireScraper.shutdown().catch(() => {});
   }
   return saved;
 });
