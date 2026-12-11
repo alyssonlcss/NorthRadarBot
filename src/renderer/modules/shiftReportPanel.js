@@ -113,6 +113,19 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
           <div id="shiftPreviewImages" style="display: none; flex-direction: column; gap: 12px; margin-bottom: 10px;"></div>
           <pre id="shiftPreviewOutput" style="background: var(--bg-panel, #0f172a); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin: 0; display: none;"></pre>
         </div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <div>
+              <h4 style="margin: 0 0 2px 0;">🔎 Log de Auditoria por Envio (Equipes, Classificação e Ordens)</h4>
+              <span class="sub-hint">Detalha quais equipes foram contadas em cada classificação e as ordens vinculadas em cada prévia ou envio</span>
+            </div>
+            <button type="button" id="btnRefreshShiftAuditLog" class="btn btn-secondary btn-sm">🔄 Atualizar Log</button>
+          </div>
+          <div id="shiftAuditLogContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; user-select: text; -webkit-user-select: text;">
+            <div class="sub-hint">Nenhum envio ou prévia registrada nesta sessão ainda.</div>
+          </div>
+        </div>
       </div>
     `;
 
@@ -329,6 +342,129 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         outEl.textContent = 'Nenhum polo encontrado.';
       }
     }
+    await refreshAuditLog();
+  }
+
+  function formatAuditTeamChip(item, showType = false) {
+    const typeLabel = showType && item.tipo ? ` <span style="color:#fbbf24;">(${escapeHtml(item.tipo)})</span>` : '';
+    const ordersStr = Array.isArray(item.orders) && item.orders.length > 0
+      ? ` <span style="color:#94a3b8;">[${item.orders.map((o) => escapeHtml(o)).join(', ')}]</span>`
+      : ' <span style="color:#64748b;">[sem ordem]</span>';
+    return `<span style="display:inline-block; background:rgba(30,41,59,0.85); border:1px solid var(--border); border-radius:6px; padding:2px 7px; margin:2px 4px 2px 0; font-size:11.5px; user-select:text; -webkit-user-select:text; cursor:text;"><strong>${escapeHtml(item.team)}</strong>${typeLabel}${ordersStr}</span>`;
+  }
+
+  function buildAuditPlainText(entry) {
+    const lines = [`[${entry.mode || 'LOG'}] Polo ${entry.polo} — ${entry.scheduleLabel} | ${entry.generatedAtLabel || ''} ${entry.status ? `(${entry.status})` : ''}`];
+    if (Array.isArray(entry.excluded) && entry.excluded.length > 0) {
+      lines.push(`Desconsideradas da Emergência: ${entry.excluded.join(' | ')}`);
+    }
+    const fmt = (arr, showType = false) => arr.length === 0
+      ? '—'
+      : arr.map((it) => `${it.team}${showType && it.tipo ? ` (${it.tipo})` : ''} [${(it.orders && it.orders.length > 0) ? it.orders.join(', ') : 'sem ordem'}]`).join(', ');
+    for (const b of (entry.bases || [])) {
+      const ep = b.emgPropria || [];
+      const et = b.emgParceira || [];
+      const ex = b.extras || [];
+      lines.push(`\n${b.baseName} (Total: ${ep.length + et.length + ex.length} | Emg. Próp: ${ep.length} | Emg. Parc: ${et.length} | Extras: ${ex.length})`);
+      lines.push(`  Emg. Próp. (${ep.length}): ${fmt(ep)}`);
+      lines.push(`  Emg. Parc. (${et.length}): ${fmt(et)}`);
+      lines.push(`  Extras (${ex.length}): ${fmt(ex, true)}`);
+    }
+    return lines.join('\n');
+  }
+
+  function renderAuditEntries(entries) {
+    const box = document.getElementById('shiftAuditLogContainer');
+    if (!box) return;
+    if (!Array.isArray(entries) || entries.length === 0) {
+      box.innerHTML = '<div class="sub-hint">Nenhum envio ou prévia registrada nesta sessão ainda.</div>';
+      return;
+    }
+
+    box.innerHTML = entries.map((entry, idx) => {
+      const badgeColor = entry.mode === 'ENVIO' ? '#10b981' : '#38bdf8';
+      const excludedHtml = Array.isArray(entry.excluded) && entry.excluded.length > 0
+        ? `<div style="margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); font-size:11.5px; color:#fca5a5;">
+             <strong>🚫 Desconsideradas da Emergência:</strong> ${entry.excluded.map((x) => escapeHtml(x)).join(' • ')}
+           </div>`
+        : '';
+
+      const basesHtml = (entry.bases || []).map((b) => {
+        const epCount = (b.emgPropria || []).length;
+        const etCount = (b.emgParceira || []).length;
+        const exCount = (b.extras || []).length;
+        return `
+          <div style="margin-top:8px; padding:8px 10px; border-radius:8px; background:rgba(15,23,42,0.55); border:1px solid var(--border);">
+            <div style="font-weight:700; font-size:12.5px; margin-bottom:5px; color:#e2e8f0;">
+              📍 ${escapeHtml(b.baseName)} <span style="font-weight:500; color:#94a3b8;">(Total: ${epCount + etCount + exCount} | Emg. Próp: ${epCount} | Emg. Parc: ${etCount} | Extras: ${exCount})</span>
+            </div>
+            <div style="font-size:11.5px; margin-bottom:3px;">
+              <span style="color:#34d399; font-weight:700;">Emg. Próp. (${epCount}):</span>
+              ${epCount > 0 ? b.emgPropria.map((it) => formatAuditTeamChip(it)).join('') : '<span class="sub-hint">—</span>'}
+            </div>
+            <div style="font-size:11.5px; margin-bottom:3px;">
+              <span style="color:#60a5fa; font-weight:700;">Emg. Parc. (${etCount}):</span>
+              ${etCount > 0 ? b.emgParceira.map((it) => formatAuditTeamChip(it)).join('') : '<span class="sub-hint">—</span>'}
+            </div>
+            <div style="font-size:11.5px;">
+              <span style="color:#fbbf24; font-weight:700;">Extras (${exCount}):</span>
+              ${exCount > 0 ? b.extras.map((it) => formatAuditTeamChip(it, true)).join('') : '<span class="sub-hint">—</span>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <details ${idx === 0 ? 'open' : ''} style="background: var(--bg-panel, #0f172a); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; user-select: text; -webkit-user-select: text;">
+          <summary style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700;">
+            <span>
+              <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; background:${badgeColor}22; color:${badgeColor}; border:1px solid ${badgeColor}66; margin-right:6px;">${escapeHtml(entry.mode || 'LOG')}</span>
+              Polo ${escapeHtml(entry.polo)} — ${escapeHtml(entry.scheduleLabel)}
+            </span>
+            <span style="display:flex; align-items:center; gap:8px;">
+              <span class="sub-hint">${escapeHtml(entry.generatedAtLabel || '')} ${entry.status ? `• ${escapeHtml(entry.status)}` : ''}</span>
+              <button type="button" class="btn btn-secondary btn-sm btn-copy-shift-audit" data-audit-idx="${idx}" style="padding:2px 8px; font-size:11px;">📋 Copiar</button>
+            </span>
+          </summary>
+          <div style="user-select: text; -webkit-user-select: text; cursor: text;">
+            ${excludedHtml}
+            ${basesHtml}
+          </div>
+        </details>
+      `;
+    }).join('');
+
+    box.querySelectorAll('.btn-copy-shift-audit').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const entry = entries[Number(btn.dataset.auditIdx)];
+        if (!entry) return;
+        const text = buildAuditPlainText(entry);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          const orig = btn.textContent;
+          btn.textContent = '✅ Copiado!';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch (_) {}
+      });
+    });
+  }
+
+  async function refreshAuditLog() {
+    try {
+      const res = await ipcRenderer.invoke('shift-report-audit-log');
+      if (res && res.ok) renderAuditEntries(res.entries || []);
+    } catch (_) {}
   }
 
   async function runSendNowForSlot(idx, btn) {
@@ -349,11 +485,13 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
+      await refreshAuditLog();
     }
   }
 
   function bindStaticEvents() {
     document.getElementById('btnSaveShiftReport')?.addEventListener('click', () => saveShiftReportConfig(false));
+    document.getElementById('btnRefreshShiftAuditLog')?.addEventListener('click', () => refreshAuditLog());
 
     document.getElementById('btnAddShiftSlot')?.addEventListener('click', () => {
       collectSchedulesFromDom();
@@ -411,6 +549,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
 
     renderSchedulesTable();
     renderForecastsTable();
+    refreshAuditLog();
     isRendered = true;
   }
 

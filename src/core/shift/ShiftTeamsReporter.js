@@ -3,10 +3,19 @@ const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 const {
+  applyNonEmergencyExclusion,
+  collectTeamOrdersMap,
+  buildShiftAuditEntry,
+  extractM300DailyRows,
+  buildM300TypeMap
+} = require('./ShiftEmergencyFilter');
+const {
   getTodayKey,
   formatDateTimeBr,
   parseTimeToMinutes,
+  abbreviateTeamType,
   summarizeExtrasByType,
+  buildForecastSummary,
   formatImageCaption,
   formatWhatsAppMessage
 } = require('./ShiftReportFormatter');
@@ -25,7 +34,19 @@ class ShiftTeamsReporter {
     this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
     this._polosConfig = this._loadPolosConfig();
     this._lastM300ByPolo = new Map();
+    this._lastIncidenciasByPolo = new Map();
+    this._auditHistory = [];
     this._ticking = false;
+  }
+
+  getAuditHistory() {
+    return this._auditHistory;
+  }
+
+  _pushAuditEntry(entry) {
+    if (!entry) return;
+    this._auditHistory.unshift(entry);
+    if (this._auditHistory.length > 20) this._auditHistory.length = 20;
   }
 
   _loadPolosConfig() {
@@ -122,12 +143,15 @@ class ShiftTeamsReporter {
    * Registra no cache diário (YYYY-MM-DD) toda equipe que teve pelo menos 1 incidência/ordem
    * via /equipesIncidencias (fonte principal) ou M300 Spotfire (complementar).
    */
-  recordDailyOrders(poloName, ebData = null, deslocamentosM300 = []) {
+  recordDailyOrders(poloName, ebData = null, deslocamentosM300 = [], openviewIncidencias = null) {
     const polo = String(poloName || '').trim().toUpperCase();
     if (!polo) return;
 
     if (Array.isArray(deslocamentosM300) && deslocamentosM300.length > 0) {
       this._lastM300ByPolo.set(polo, { fetchedAt: Date.now(), rows: deslocamentosM300 });
+    }
+    if (Array.isArray(openviewIncidencias) && openviewIncidencias.length > 0) {
+      this._lastIncidenciasByPolo.set(polo, { fetchedAt: Date.now(), items: openviewIncidencias });
     }
 
     const today = getTodayKey();
@@ -208,19 +232,7 @@ class ShiftTeamsReporter {
     if (!m300Rows) {
       if (useM300) {
         if (m300Merged) {
-          // Registra ordens de hoje (emTurno + turnoFinalizado) para contabilizar extras que atuaram hoje
-          const allTodayM300 = [...(m300Merged.emTurno || []), ...(m300Merged.turnoFinalizado || [])];
-          m300Rows = [];
-          for (const eq of allTodayM300) {
-            const ordList = Array.isArray(eq.ordens) ? eq.ordens : [];
-            if (ordList.length > 0) {
-              for (const o of ordList) {
-                m300Rows.push({ equipe: eq.Equipe, ordem: o.Ordem, filial: eq.Base, emTrabalho: eq.statusTurno === 'EM_TURNO' });
-              }
-            } else if (eq.statusTurno === 'EM_TURNO') {
-              m300Rows.push({ equipe: eq.Equipe, ordem: '', filial: eq.Base, emTrabalho: true });
-            }
-          }
+          m300Rows = extractM300DailyRows(m300Merged);
         } else {
           const cachedM300 = this._lastM300ByPolo.get(polo);
           if (cachedM300 && (Date.now() - cachedM300.fetchedAt < 10 * 60 * 1000)) {
@@ -257,19 +269,7 @@ class ShiftTeamsReporter {
     const keywords = cfg.keywords || { propria: [], parceiras: [] };
 
     // Mapa de {Tipo Equipe} vindo do Spotfire Produtividade M300 (usado para detalhar Equipes Extras)
-    const m300TypeByTeam = new Map();
-    if (m300Merged) {
-      const allM300Entries = [
-        ...(Array.isArray(m300Merged.emTurno) ? m300Merged.emTurno : []),
-        ...(Array.isArray(m300Merged.turnoFuturo) ? m300Merged.turnoFuturo : []),
-        ...(Array.isArray(m300Merged.turnoFinalizado) ? m300Merged.turnoFinalizado : [])
-      ];
-      for (const eq of allM300Entries) {
-        const key = String((eq && (eq.Equipe || eq.equipe)) || '').trim().toUpperCase();
-        const rawType = String((eq && (eq['Tipo Equipe'] || eq.tipoEquipe || eq.TipoEquipe)) || '').trim();
-        if (key && rawType) m300TypeByTeam.set(key, rawType);
-      }
-    }
+    const m300TypeByTeam = buildM300TypeMap(m300Merged);
 
     const basesMap = new Map();
     for (const base of (poloObj.bases || [])) {
@@ -392,6 +392,19 @@ class ShiftTeamsReporter {
       }
     }
 
+    let openviewIncidencias = options.openviewIncidencias || null;
+    if (!openviewIncidencias && useOpenview) {
+      const cachedInc = this._lastIncidenciasByPolo.get(polo);
+      if (cachedInc && (Date.now() - cachedInc.fetchedAt < 10 * 60 * 1000)) openviewIncidencias = cachedInc.items;
+      else if (this._openview && typeof this._openview.getIncidencias === 'function') {
+        openviewIncidencias = await this._openview.getIncidencias(polo).catch(() => []);
+        if (openviewIncidencias.length > 0) this._lastIncidenciasByPolo.set(polo, { fetchedAt: Date.now(), items: openviewIncidencias });
+      }
+    }
+    const ordersByTeam = collectTeamOrdersMap({ openviewIncidencias: openviewIncidencias || [], m300Merged, ebData });
+    const removedNonEmerg = applyNonEmergencyExclusion(basesMap, { openviewIncidencias: openviewIncidencias || [], m300Merged, ordersByTeam });
+    if (removedNonEmerg.length > 0) this._store.addLog('INFO', `🔎 [Equipes em Turno] Desconsideradas (${polo}): ${removedNonEmerg.join(', ')}`);
+
     const basesSummary = [];
     let totalEmergPropria = 0;
     let totalEmergParceira = 0;
@@ -416,32 +429,7 @@ class ShiftTeamsReporter {
       });
     }
 
-    let forecast = null;
-    const includeForecast = Boolean(scheduleItem && scheduleItem.includeForecast && scheduleItem.forecastShift);
-    if (includeForecast) {
-      const shiftKey = String(scheduleItem.forecastShift).trim().toUpperCase();
-      const allForecasts = (cfg.shiftReport && cfg.shiftReport.forecasts) || {};
-      const forecastBases = [];
-      let fPropTotal = 0;
-      let fParcTotal = 0;
-
-      for (const base of (poloObj.bases || [])) {
-        const entry = (allForecasts[base.name] && allForecasts[base.name][shiftKey]) || { propria: 0, parceira: 0 };
-        const p = Math.max(0, Number(entry.propria || 0));
-        const t = Math.max(0, Number(entry.parceira || 0));
-        fPropTotal += p;
-        fParcTotal += t;
-        forecastBases.push({ baseName: base.name, propria: p, parceira: t, total: p + t });
-      }
-
-      forecast = {
-        shift: shiftKey,
-        totalPropria: fPropTotal,
-        totalParceira: fParcTotal,
-        total: fPropTotal + fParcTotal,
-        bases: forecastBases
-      };
-    }
+    const forecast = buildForecastSummary(scheduleItem, poloObj, cfg);
 
     const report = {
       polo,
@@ -458,6 +446,18 @@ class ShiftTeamsReporter {
       forecast
     };
 
+    report.audit = buildShiftAuditEntry({
+      polo,
+      scheduleLabel: report.schedule && report.schedule.label,
+      generatedAtLabel: report.generatedAtLabel,
+      mode: options.auditMode || 'PRÉVIA',
+      basesMap,
+      ordersByTeam,
+      removedNonEmerg,
+      extraTeamTags: poloObj && poloObj.extraTeamTags,
+      abbreviateTeamType
+    });
+    if (options.recordAudit !== false) this._pushAuditEntry(report.audit);
     report.messageText = this.formatWhatsAppMessage(report);
     report.captionText = this.formatImageCaption(report);
     if (options.includeImage !== false) {
@@ -489,7 +489,7 @@ class ShiftTeamsReporter {
       .map((m) => m.trim().replace(/^@+/, ''))
       .filter(Boolean);
 
-    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true });
+    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true, auditMode: 'ENVIO', recordAudit: false });
 
     const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
     if (waStatus !== 'READY') {
@@ -519,6 +519,10 @@ class ShiftTeamsReporter {
       res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
     }
     if (res && res.success) {
+      if (report.audit) {
+        report.audit.status = `ENVIADO (${groupName})`;
+        this._pushAuditEntry(report.audit);
+      }
       const label = scheduleItem ? `${scheduleItem.label || scheduleItem.id} (${scheduleItem.time || 'manual'})` : 'Manual';
       const dbg = res.mediaDebug
         ? ` [modal=${res.mediaDebug.modalEditorFound}, lenBefore=${res.mediaDebug.captionLenBeforeSend}, lenAfter=${res.mediaDebug.captionLenAfterMentions}, head="${res.mediaDebug.captionHead || ''}", via=${res.mediaDebug.insertMethod}/${res.mediaDebug.submitMethod}]`

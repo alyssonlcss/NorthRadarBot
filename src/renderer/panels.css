@@ -298,7 +298,11 @@
 .console-time,
 .console-level,
 .data-table,
-.data-table * {
+.data-table *,
+#shiftAuditLogContainer,
+#shiftAuditLogContainer *,
+#shiftPreviewOutput,
+#shiftPreviewOutput * {
   user-select: text !important;
   -webkit-user-select: text !important;
 }

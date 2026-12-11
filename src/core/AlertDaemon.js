@@ -122,7 +122,7 @@ class AlertDaemon extends EventEmitter {
           deslocamentosM300
         } = await this._collector.collectPolo(cycleCtx, polo);
 
-        if (this._shiftReporter) this._shiftReporter.recordDailyOrders(polo, ebData, deslocamentosM300);
+        if (this._shiftReporter) this._shiftReporter.recordDailyOrders(polo, ebData, deslocamentosM300, incidencias);
 
         totalIncidenciasGeral += incidencias.length;
         if (!Array.isArray(incidencias) || incidencias.length === 0) continue;

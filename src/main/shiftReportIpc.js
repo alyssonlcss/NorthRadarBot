@@ -30,6 +30,19 @@ function registerShiftReportIpc(ipcMain, getDaemon, configStore) {
       return { ok: false, error: err.message };
     }
   });
+
+  ipcMain.handle('shift-report-audit-log', async () => {
+    try {
+      const daemon = getDaemon();
+      const reporter = daemon && daemon.getShiftReporter();
+      if (!reporter || typeof reporter.getAuditHistory !== 'function') {
+        return { ok: true, entries: [] };
+      }
+      return { ok: true, entries: reporter.getAuditHistory() };
+    } catch (err) {
+      return { ok: false, error: err.message, entries: [] };
+    }
+  });
 }
 
 module.exports = { registerShiftReportIpc };

@@ -217,6 +217,32 @@ function buildExtrasLines(basesSummary = []) {
   return lines;
 }
 
+function buildForecastSummary(scheduleItem, poloObj, cfg) {
+  if (!scheduleItem || !scheduleItem.includeForecast || !scheduleItem.forecastShift) return null;
+  const shiftKey = String(scheduleItem.forecastShift).trim().toUpperCase();
+  const allForecasts = (cfg && cfg.shiftReport && cfg.shiftReport.forecasts) || {};
+  const forecastBases = [];
+  let fPropTotal = 0;
+  let fParcTotal = 0;
+
+  for (const base of ((poloObj && poloObj.bases) || [])) {
+    const entry = (allForecasts[base.name] && allForecasts[base.name][shiftKey]) || { propria: 0, parceira: 0 };
+    const p = Math.max(0, Number(entry.propria || 0));
+    const t = Math.max(0, Number(entry.parceira || 0));
+    fPropTotal += p;
+    fParcTotal += t;
+    forecastBases.push({ baseName: base.name, propria: p, parceira: t, total: p + t });
+  }
+
+  return {
+    shift: shiftKey,
+    totalPropria: fPropTotal,
+    totalParceira: fParcTotal,
+    total: fPropTotal + fParcTotal,
+    bases: forecastBases
+  };
+}
+
 function buildForecastLines(forecast) {
   if (!forecast) return [];
   const shiftKey = String(forecast.shift || '').trim().toUpperCase();
@@ -284,6 +310,7 @@ module.exports = {
   parseTimeToMinutes,
   abbreviateTeamType,
   summarizeExtrasByType,
+  buildForecastSummary,
   formatImageCaption,
   formatWhatsAppMessage
 };
