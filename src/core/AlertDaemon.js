@@ -22,7 +22,7 @@ class AlertDaemon extends EventEmitter {
       spotfireScraper,
       sdeClient: this._sdeClient
     });
-    this._shiftReporter = new ShiftTeamsReporter(configStore, equipesBrCeClient, spotfireScraper, whatsappClient);
+    this._shiftReporter = new ShiftTeamsReporter(configStore, equipesBrCeClient, spotfireScraper, whatsappClient, openviewClient);
     this._timer = null;
     this._shiftTimer = null;
     this._isRunning = false;

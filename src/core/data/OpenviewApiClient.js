@@ -121,6 +121,60 @@ class OpenviewApiClient {
     });
   }
 
+  async getJornadasAbertas(polo = 'ATLANTICO', options = {}) {
+    const baseUrl = this._requireBaseUrl();
+    const token = await this._auth.getToken();
+    const now = options.date instanceof Date ? options.date : new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const dateStr = typeof options.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
+      ? options.date
+      : `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+
+    const take = Number(options.take || 100);
+    const allItens = [];
+    let total = 0;
+    let skip = 0;
+    const maxPages = 20;
+
+    for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
+      const url = `${baseUrl}/dashboards/grid-jornadas-equipes/jornadas-abertas/paginada?colNumOrder=7&orderAsc=true&skip=${skip}&take=${take}&dataInicio=${encodeURIComponent(dateStr)}&dataFim=${encodeURIComponent(dateStr)}&polos=${encodeURIComponent(polo)}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json, text/plain, */*',
+          'User-Agent': 'NorthRadarBot-Desktop/1.0'
+        }
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 && !options._retried) {
+          this._log('AUTH', `⚠️ [Openview DAPI] 401 em jornadas-abertas (${polo}). Renovando token...`);
+          await this._auth.authenticate(true, true);
+          return this.getJornadasAbertas(polo, { ...options, _retried: true });
+        }
+        throw new Error(`Erro em Openview jornadas-abertas (${res.status}): ${res.statusText}`);
+      }
+
+      const json = await res.json();
+      const pageItens = Array.isArray(json) ? json : (Array.isArray(json.itens) ? json.itens : (json.items || json.data || []));
+      total = Number(json && json.total != null ? json.total : pageItens.length);
+      allItens.push(...pageItens);
+
+      if (pageItens.length === 0 || allItens.length >= total || pageItens.length < take) {
+        break;
+      }
+      skip += take;
+    }
+
+    return {
+      polo,
+      date: dateStr,
+      total: total || allItens.length,
+      itens: allItens
+    };
+  }
+
   async getTeamsInfoBatch(teamNames = []) {
     if (!teamNames || teamNames.length === 0) return {};
     const baseUrl = this._requireBaseUrl();

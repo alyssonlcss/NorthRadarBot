@@ -6,6 +6,27 @@
  * e o texto completo (fallback) da Regra 9.
  */
 
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getTodayKey(now = new Date()) {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+function formatDateTimeBr(now = new Date()) {
+  return `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} às ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+}
+
+function parseTimeToMinutes(hhmm) {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
 function stripAccents(str) {
   return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
@@ -13,8 +34,12 @@ function stripAccents(str) {
 const EXACT_TYPE_MAP = {
   'CORTE E RELIGACAO': 'Comercial',
   'CORTE / RELIGACAO': 'Comercial',
+  'COMERCIAL - CORTE E RELIGA': 'Comercial',
   'CORTE': 'Comercial',
   'RELIGACAO': 'Comercial',
+  'MANUT LEVE': 'Manut. Leve',
+  'MANUT PESADA': 'Manut. Pes.',
+  'LINHA VIVA REDUZIDA': 'Linha Viva',
   'PODA': 'Poda',
   'PODA DE ARVORES': 'Poda',
   'PODA DE ARVORE': 'Poda',
@@ -205,6 +230,9 @@ function formatWhatsAppMessage(report) {
 }
 
 module.exports = {
+  getTodayKey,
+  formatDateTimeBr,
+  parseTimeToMinutes,
   abbreviateTeamType,
   summarizeExtrasByType,
   formatImageCaption,

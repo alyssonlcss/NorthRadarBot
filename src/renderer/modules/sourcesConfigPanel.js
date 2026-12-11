@@ -50,7 +50,7 @@ const RULE_SOURCE_MOUNTS = [
   { ruleKey: 'sla2Recurso', panelId: 'rulePanel-sla2Recurso', allowed: ['openview', 'equipesBrCe', 'm300'] },
   { ruleKey: 'faltaDespacho', panelId: 'rulePanel-faltaDespacho', allowed: ['openview', 'equipesBrCe', 'm300'] },
   { ruleKey: 'estagnacaoEquipe', panelId: 'rulePanel-estagnacaoEquipe', allowed: ['openview', 'equipesBrCe', 'm300'] },
-  { ruleKey: 'shiftReport', panelId: 'rulePanel-shiftReport', allowed: ['equipesBrCe', 'm300'] },
+  { ruleKey: 'shiftReport', panelId: 'rulePanel-shiftReport', allowed: ['openview', 'equipesBrCe', 'm300'] },
   { ruleKey: 'criticalInquiry', panelId: 'view-critical', allowed: ['openview', 'equipesBrCe', 'm300', 'sde'] }
 ];
 

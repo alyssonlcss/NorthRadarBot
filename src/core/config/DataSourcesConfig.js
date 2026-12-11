@@ -21,7 +21,7 @@ const DEFAULT_SOURCES_BY_RULE = {
   sla2Recurso: ['openview', 'equipesBrCe', 'm300'],
   faltaDespacho: ['openview', 'equipesBrCe', 'm300'],
   estagnacaoEquipe: ['openview', 'equipesBrCe', 'm300'],
-  shiftReport: ['equipesBrCe', 'm300'],
+  shiftReport: ['openview', 'm300'],
   criticalInquiry: ['openview', 'equipesBrCe', 'm300', 'sde']
 };
 

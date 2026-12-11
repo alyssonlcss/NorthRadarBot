@@ -3,38 +3,25 @@ const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 const {
+  getTodayKey,
+  formatDateTimeBr,
+  parseTimeToMinutes,
   summarizeExtrasByType,
   formatImageCaption,
   formatWhatsAppMessage
 } = require('./ShiftReportFormatter');
 
-function pad2(n) {
-  return String(n).padStart(2, '0');
-}
-
-function getTodayKey(now = new Date()) {
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-}
-
-function formatDateTimeBr(now = new Date()) {
-  return `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} às ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-}
-
-function parseTimeToMinutes(hhmm) {
-  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const h = parseInt(m[1], 10);
-  const min = parseInt(m[2], 10);
-  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-  return h * 60 + min;
-}
-
 class ShiftTeamsReporter {
-  constructor(configStore, equipesBrCeClient, spotfireScraper, whatsappClient, polosFilePath) {
+  constructor(configStore, equipesBrCeClient, spotfireScraper, whatsappClient, openviewClient, polosFilePath) {
+    if (typeof openviewClient === 'string') {
+      polosFilePath = openviewClient;
+      openviewClient = null;
+    }
     this._store = configStore;
     this._equipesBrCe = equipesBrCeClient;
     this._spotfire = spotfireScraper;
     this._whatsapp = whatsappClient;
+    this._openview = openviewClient || null;
     this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
     this._polosConfig = this._loadPolosConfig();
     this._lastM300ByPolo = new Map();
@@ -195,8 +182,17 @@ class ShiftTeamsReporter {
       throw new Error(`Polo "${polo}" não encontrado no polos.json.`);
     }
 
+    const useOpenview = ruleUsesSource(cfg, 'shiftReport', 'openview');
     const useEb = ruleUsesSource(cfg, 'shiftReport', 'equipesBrCe');
     const useM300 = ruleUsesSource(cfg, 'shiftReport', 'm300');
+
+    let openviewJornadas = options.openviewJornadas || null;
+    if (!openviewJornadas && useOpenview && this._openview && typeof this._openview.getJornadasAbertas === 'function') {
+      openviewJornadas = await this._openview.getJornadasAbertas(polo).catch((err) => {
+        this._store.addLog('WARN', `[Equipes em Turno] Falha ao consultar Openview jornadas-abertas (${polo}): ${err.message}`);
+        return null;
+      });
+    }
 
     let merged = options.mergedData || null;
     if (!merged && useEb && this._equipesBrCe && this._equipesBrCe.isConfigured()) {
@@ -352,6 +348,32 @@ class ShiftTeamsReporter {
         } else if (dailyOrderedSet.has(cls.team) || (row && row.ordem)) {
           bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
         }
+      }
+    }
+
+    // 2. Complementa / faz merge com Openview jornadas-abertas (quando ativo na Regra 9)
+    const openviewItens = (useOpenview && openviewJornadas && Array.isArray(openviewJornadas.itens))
+      ? openviewJornadas.itens
+      : [];
+    for (const item of openviewItens) {
+      const eqName = String((item && item.nome) || '').trim();
+      if (!eqName || eqName === '-' || eqName === '—') continue;
+      const estado = String((item && item.estado) || '').trim().toUpperCase();
+      if (estado && estado !== 'ABERTO') continue;
+
+      const cls = this._classifyTeam(eqName, (item && (item.terceirizada || item.sucursal)) || '', poloObj, extraTags, keywords);
+      if (!cls || seenTeams.has(cls.team)) continue;
+      seenTeams.add(cls.team);
+
+      const bucket = basesMap.get(cls.baseName);
+      if (!bucket) continue;
+
+      if (cls.category === 'emergency') {
+        if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
+        else bucket.emergencyParceira.add(cls.team);
+      } else {
+        const rawType = m300TypeByTeam.get(cls.team) || String((item && (item.veiculo || item.setor)) || '').trim();
+        bucket.extrasActive.set(cls.team, rawType);
       }
     }
 
