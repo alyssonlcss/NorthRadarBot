@@ -24,9 +24,8 @@ function buildShiftReportHtml(report) {
       <tr>
         <td class="col-base">${escapeHtml(b.baseName)}</td>
         <td class="col-num col-total">${baseTotal}</td>
-        <td class="col-num col-emerg">${b.emergencyTotal}</td>
-        <td class="col-num">${b.emergencyPropria}</td>
-        <td class="col-num">${b.emergencyParceira}</td>
+        <td class="col-num col-emerg">${b.emergencyPropria}</td>
+        <td class="col-num col-emerg">${b.emergencyParceira}</td>
         <td class="col-num col-extra">${b.extrasTotal}</td>
       </tr>
     `;
@@ -208,9 +207,8 @@ function buildShiftReportHtml(report) {
           <tr>
             <th class="col-base">Base</th>
             <th class="col-num">Total</th>
-            <th class="col-num">Emerg.</th>
-            <th class="col-num">Próprias</th>
-            <th class="col-num">Parceiras</th>
+            <th class="col-num">Emg. Próp.</th>
+            <th class="col-num">Emg. Parc.</th>
             <th class="col-num">Extras</th>
           </tr>
         </thead>
@@ -221,9 +219,8 @@ function buildShiftReportHtml(report) {
           <tr>
             <td class="col-base">TOTAL POLO</td>
             <td class="col-num col-total">${rtTotal}</td>
-            <td class="col-num col-emerg">${rt.emergencyTotal}</td>
-            <td class="col-num">${rt.emergencyPropria}</td>
-            <td class="col-num">${rt.emergencyParceira}</td>
+            <td class="col-num col-emerg">${rt.emergencyPropria}</td>
+            <td class="col-num col-emerg">${rt.emergencyParceira}</td>
             <td class="col-num col-extra">${rt.extrasTotal}</td>
           </tr>
         </tfoot>
