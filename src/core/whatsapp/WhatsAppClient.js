@@ -393,7 +393,8 @@ class WhatsAppClient extends EventEmitter {
 
       let clickedSpecific = false;
       if (cleanMention.includes(' ') && typeof page.evaluate === 'function') {
-        clickedSpecific = await page.evaluate((fullName) => {
+        const matchSel = await page.evaluate((fullName) => {
+          document.querySelectorAll('[data-nr-mention-opt="1"]').forEach((n) => n.removeAttribute('data-nr-mention-opt'));
           const containers = Array.from(document.querySelectorAll(
             '[role="listbox"], [data-testid="mentions-list"], [data-testid="mention-menu"], footer [role="menu"], footer div[style*="position: absolute"]'
           ));
@@ -402,13 +403,22 @@ class WhatsAppClient extends EventEmitter {
           for (const c of containers) {
             const items = Array.from(c.querySelectorAll('[role="button"], [role="option"], div[data-animate-dropdown-item="true"]'));
             const match = items.find((it) => stripAccents(it.innerText || it.textContent || '').includes(normTarget));
-            if (match && typeof match.click === 'function') {
-              match.click();
-              return true;
+            if (match) {
+              match.setAttribute('data-nr-mention-opt', '1');
+              return '[data-nr-mention-opt="1"]';
             }
           }
-          return false;
-        }, cleanMention).catch(() => false);
+          return null;
+        }, cleanMention).catch(() => null);
+
+        if (matchSel) {
+          const optHandle = await page.$(matchSel);
+          if (optHandle) {
+            await optHandle.click();
+            clickedSpecific = true;
+            await new Promise((r) => setTimeout(r, 200));
+          }
+        }
       }
 
       if (!clickedSpecific) {

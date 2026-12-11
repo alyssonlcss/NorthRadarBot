@@ -281,10 +281,24 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
       captionHead = finalSnap.head || captionHead;
 
       if (captionText && captionLenAfterMentions < Math.min(40, captionText.length)) {
-        // Guarda de segurança: se algo apagou o texto principal, redigita antes de enviar
+        // Guarda de segurança: se o Lexical do modal limpou o texto acima ao inserir a menção,
+        // move o cursor para o INÍCIO (antes da menção), redigita a legenda + quebra de linha + *Cc:*
+        // garantindo que a marcação fique sempre no FINAL da mensagem.
         await captionEl.click();
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 100));
+        await page.keyboard.down('Control');
+        await page.keyboard.press('Home');
+        await page.keyboard.up('Control');
+        await new Promise((r) => setTimeout(r, 80));
+
         await typeCaptionMultiline(page, captionText);
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await page.keyboard.up('Shift');
+        if (hasMentions && captionLenAfterMentions > 0) {
+          await page.keyboard.type('*Cc:* ', { delay: 6 });
+        }
         await new Promise((r) => setTimeout(r, 250));
         const recovered = await readCaptionSnapshot(captionInfo.selector);
         captionLenAfterMentions = recovered.len;
