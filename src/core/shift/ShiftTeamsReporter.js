@@ -498,7 +498,9 @@ class ShiftTeamsReporter {
     }
     if (res && res.success) {
       const label = scheduleItem ? `${scheduleItem.label || scheduleItem.id} (${scheduleItem.time || 'manual'})` : 'Manual';
-      const dbg = res.mediaDebug ? ` [modal=${res.mediaDebug.modalEditorFound}, legendaOk=${res.mediaDebug.captionInserted}, len=${res.mediaDebug.captionLenBeforeSend}, via=${res.mediaDebug.insertMethod}/${res.mediaDebug.submitMethod}]` : '';
+      const dbg = res.mediaDebug
+        ? ` [modal=${res.mediaDebug.modalEditorFound}, lenBefore=${res.mediaDebug.captionLenBeforeSend}, lenAfter=${res.mediaDebug.captionLenAfterMentions}, head="${res.mediaDebug.captionHead || ''}", via=${res.mediaDebug.insertMethod}/${res.mediaDebug.submitMethod}]`
+        : '';
       this._store.addLog('SUCCESS', `✅ [Equipes em Turno] Polo ${report.polo} (${label}) enviado para [${groupName}].${dbg}`);
       this._store.recordSentAlert({
         tipo: 'shiftReport',

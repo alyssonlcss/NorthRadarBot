@@ -360,21 +360,22 @@ class WhatsAppClient extends EventEmitter {
     return result;
   }
 
-  async _insertMentions(page, mentions, composerSelector) {
+  async _insertMentions(page, mentions, composerSelector, options = {}) {
     if (!Array.isArray(mentions) || mentions.length === 0) return;
 
-    await page.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      if (el) {
-        el.focus();
-        const selObj = window.getSelection();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        range.collapse(false);
-        selObj.removeAllRanges();
-        selObj.addRange(range);
-      }
-    }, composerSelector).catch(() => {});
+    if (!options.skipFocus) {
+      await page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (el && document.activeElement !== el) {
+          el.focus();
+        }
+      }, composerSelector).catch(() => {});
+
+      await page.keyboard.down('Control');
+      await page.keyboard.press('End');
+      await page.keyboard.up('Control');
+      await new Promise((r) => setTimeout(r, 80));
+    }
 
     await page.keyboard.down('Shift');
     await page.keyboard.press('Enter');
@@ -394,7 +395,7 @@ class WhatsAppClient extends EventEmitter {
       if (cleanMention.includes(' ') && typeof page.evaluate === 'function') {
         clickedSpecific = await page.evaluate((fullName) => {
           const containers = Array.from(document.querySelectorAll(
-            'footer [role="listbox"], [data-testid="mentions-list"], [data-testid="mention-menu"], footer [role="menu"], footer div[style*="position: absolute"]'
+            '[role="listbox"], [data-testid="mentions-list"], [data-testid="mention-menu"], footer [role="menu"], footer div[style*="position: absolute"]'
           ));
           const stripAccents = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
           const normTarget = stripAccents(fullName);

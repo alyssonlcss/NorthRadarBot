@@ -227,7 +227,19 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
   const captionText = String(task.messageText || '').trim();
   let captionInserted = false;
   let captionLenBeforeSend = 0;
+  let captionLenAfterMentions = 0;
+  let captionHead = '';
   let matchedBy = captionInfo ? captionInfo.matchedBy : 'none';
+
+  const readCaptionSnapshot = async (sel) => page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return { len: -1, head: '' };
+    const txt = String(el.innerText || el.textContent || '').trim();
+    return {
+      len: txt.length,
+      head: txt.replace(/\s+/g, ' ').slice(0, 36)
+    };
+  }, sel).catch(() => ({ len: -1, head: '' }));
 
   // 3. Digita a previsão com eventos reais de teclado (isTrusted: true) direto na legenda do modal
   if (captionText || hasMentions) {
@@ -250,21 +262,33 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
         await typeCaptionMultiline(page, captionText);
         await new Promise((r) => setTimeout(r, 300));
 
-        captionLenBeforeSend = await page.evaluate((sel) => {
-          const el = document.querySelector(sel);
-          return el ? String(el.innerText || el.textContent || '').trim().length : -1;
-        }, captionInfo.selector).catch(() => -1);
-
+        const snap = await readCaptionSnapshot(captionInfo.selector);
+        captionLenBeforeSend = snap.len;
+        captionHead = snap.head;
         captionInserted = captionLenBeforeSend >= 10;
       } else {
         captionInserted = true;
       }
 
       if (captionInserted && hasMentions) {
-        const refreshed = await findMediaCaptionInput(page);
-        const sel = (refreshed && refreshed.selector) || captionInfo.selector;
-        await client._insertMentions(page, mentionsList, sel);
+        await client._insertMentions(page, mentionsList, captionInfo.selector, { skipFocus: true });
         await new Promise((r) => setTimeout(r, 250));
+      }
+
+      // Auditoria final ANTES de clicar Enviar: garante que o texto principal não foi apagado
+      const finalSnap = await readCaptionSnapshot(captionInfo.selector);
+      captionLenAfterMentions = finalSnap.len;
+      captionHead = finalSnap.head || captionHead;
+
+      if (captionText && captionLenAfterMentions < Math.min(40, captionText.length)) {
+        // Guarda de segurança: se algo apagou o texto principal, redigita antes de enviar
+        await captionEl.click();
+        await new Promise((r) => setTimeout(r, 120));
+        await typeCaptionMultiline(page, captionText);
+        await new Promise((r) => setTimeout(r, 250));
+        const recovered = await readCaptionSnapshot(captionInfo.selector);
+        captionLenAfterMentions = recovered.len;
+        captionHead = recovered.head;
       }
     }
   }
@@ -302,6 +326,8 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
     modalEditorFound: Boolean(captionInfo),
     captionInserted,
     captionLenBeforeSend,
+    captionLenAfterMentions,
+    captionHead,
     insertMethod: `keyboard(${matchedBy})`,
     submitMethod
   };
