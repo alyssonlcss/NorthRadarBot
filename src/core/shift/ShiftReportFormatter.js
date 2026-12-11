@@ -74,14 +74,36 @@ const EXACT_TYPE_MAP = {
   'PLANTAO': 'Plantão'
 };
 
+const EXTRA_TAG_KEY_LABEL = {
+  poda: 'Poda',
+  manutencaoLeve: 'Manut. Leve',
+  leveManutencao: 'Manut. Leve',
+  manutencaoPesada: 'Manut. Pes.',
+  equipeApoio: 'Apoio',
+  linhaVivaCompleta: 'Linha Viva',
+  linhaVivaLeve: 'Linha Viva',
+  linhaViva: 'Linha Viva',
+  corte: 'Comercial',
+  perdas: 'Perdas',
+  inspetor: 'Inspetor',
+  motorizada: 'Motorizada'
+};
+
 const TAG_FALLBACK_MAP = {
   PD: 'Poda',
   CO: 'Comercial',
-  ML: 'Manut.',
+  ML: 'Manut. Leve',
+  LM: 'Manut. Leve',
+  MP: 'Manut. Pes.',
+  EP: 'Apoio',
+  LC: 'Linha Viva',
+  LL: 'Linha Viva',
   LV: 'Linha Viva',
   OB: 'Obras',
   CM: 'Comercial',
-  IN: 'Inspeção',
+  IN: 'Perdas',
+  EN: 'Inspetor',
+  MO: 'Motorizada',
   MD: 'Medição',
   PR: 'Perdas'
 };
@@ -116,11 +138,34 @@ function toTitleCase(text) {
     .join(' ');
 }
 
-function abbreviateTeamType(rawType, teamCode = '') {
+function resolveTypeFromPolosJson(teamCode, extraTeamTags = null) {
+  const upperTeam = String(teamCode || '').trim().toUpperCase();
+  if (!upperTeam) return '';
+
+  // 1. Checa primeiro as tags configuradas em polos.json (extraTeamTags)
+  if (extraTeamTags && typeof extraTeamTags === 'object') {
+    for (const [key, rawTag] of Object.entries(extraTeamTags)) {
+      const tag = String(rawTag || '').trim().toUpperCase();
+      if (tag && upperTeam.includes(tag)) {
+        return EXTRA_TAG_KEY_LABEL[key] || toTitleCase(key.replace(/([A-Z])/g, ' $1'));
+      }
+    }
+  }
+
+  // 2. Fallback pela sigla padrão do código (ex.: EQP-PD-01A -> PD -> Poda)
+  const m = upperTeam.match(/^[A-Z]{2,4}-([A-Z]{2})-/);
+  if (m && TAG_FALLBACK_MAP[m[1]]) return TAG_FALLBACK_MAP[m[1]];
+  return '';
+}
+
+function abbreviateTeamType(rawType, teamCode = '', extraTeamTags = null) {
+  // Dupla checagem com polos.json: a sigla oficial da equipe prevalece sobre
+  // classificações genéricas/incorretas do Spotfire (ex.: EQP-PD-01A vindo como "MANUTENÇÃO")
+  const fromJson = resolveTypeFromPolosJson(teamCode, extraTeamTags);
+  if (fromJson) return fromJson;
+
   const clean = String(rawType || '').trim();
   if (!clean || clean === '-' || clean === '(Empty)') {
-    const m = String(teamCode || '').trim().toUpperCase().match(/^[A-Z]{2,4}-([A-Z]{2})-/);
-    if (m && TAG_FALLBACK_MAP[m[1]]) return TAG_FALLBACK_MAP[m[1]];
     return 'Extra';
   }
 
@@ -147,10 +192,10 @@ function abbreviateTeamType(rawType, teamCode = '') {
   return result || 'Extra';
 }
 
-function summarizeExtrasByType(extrasMap) {
+function summarizeExtrasByType(extrasMap, extraTeamTags = null) {
   const counts = new Map();
   for (const [teamCode, rawType] of extrasMap.entries()) {
-    const label = abbreviateTeamType(rawType, teamCode);
+    const label = abbreviateTeamType(rawType, teamCode, extraTeamTags);
     counts.set(label, (counts.get(label) || 0) + 1);
   }
   return Array.from(counts.entries())

@@ -412,7 +412,7 @@ class ShiftTeamsReporter {
         emergencyParceira: et,
         extrasTotal: ex,
         extrasTeams: [...bucket.extrasActive.keys()],
-        extrasByType: summarizeExtrasByType(bucket.extrasActive)
+        extrasByType: summarizeExtrasByType(bucket.extrasActive, poloObj && poloObj.extraTeamTags)
       });
     }
 
