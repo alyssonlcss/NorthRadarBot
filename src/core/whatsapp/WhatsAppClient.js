@@ -3,6 +3,7 @@ const puppeteer = require('puppeteer-core');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { sendImageInOpenChat } = require('./WhatsAppMediaSender');
 
 class WhatsAppClient extends EventEmitter {
   constructor(options = {}) {
@@ -221,98 +222,7 @@ class WhatsAppClient extends EventEmitter {
   }
 
   async _sendImageInOpenChat(page, composer, composerSelector, task) {
-    const buffer = Buffer.isBuffer(task.imageBuffer)
-      ? task.imageBuffer
-      : (typeof task.imageBuffer === 'string' && task.imageBuffer.includes('base64,'))
-        ? Buffer.from(task.imageBuffer.split('base64,')[1], 'base64')
-        : Buffer.from(task.imageBuffer);
-
-    const fileName = task.fileName || 'equipes-turno.png';
-    const sendBtnSelector = '[data-testid="send"], span[data-icon="send"], div[role="button"][aria-label*="Enviar" i], div[role="button"][aria-label*="Send" i]';
-    const captionSelector = '[data-testid="media-caption-input-container"] div[contenteditable="true"], div[aria-label*="legenda" i][contenteditable="true"], div[aria-label*="caption" i][contenteditable="true"], div[contenteditable="true"][data-tab="10"]';
-
-    await composer.click();
-    await new Promise((r) => setTimeout(r, 150));
-
-    // 1. Tenta colar a imagem PNG direto via ClipboardEvent('paste')
-    const base64 = buffer.toString('base64');
-    await page.evaluate((sel, b64, name) => {
-      try {
-        const el = document.querySelector(sel);
-        if (!el || typeof DataTransfer === 'undefined' || typeof ClipboardEvent === 'undefined') return false;
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const file = new File([bytes], name, { type: 'image/png' });
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        el.focus();
-        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-        return true;
-      } catch (_) {
-        return false;
-      }
-    }, composerSelector, base64, fileName).catch(() => false);
-
-    let previewReady = await page.waitForSelector(captionSelector, { timeout: 3500 }).catch(() => null);
-    if (!previewReady) {
-      previewReady = await page.waitForSelector(sendBtnSelector, { timeout: 1000 }).catch(() => null);
-    }
-
-    // 2. Fallback: anexa via input[type="file"] usando arquivo temporário
-    if (!previewReady) {
-      const tmpPath = path.join(os.tmpdir(), `northradar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`);
-      try {
-        fs.writeFileSync(tmpPath, buffer);
-        const attachSelector = '[data-testid="clip"], button[title*="Anexar" i], button[title*="Attach" i], button[aria-label*="Anexar" i], button[aria-label*="Attach" i], span[data-icon="plus"], span[data-icon="plus-rounded"]';
-        const attachBtn = await page.$(attachSelector);
-        if (attachBtn) {
-          await attachBtn.click();
-          await new Promise((r) => setTimeout(r, 400));
-        }
-        const fileInput = await page.waitForSelector('input[type="file"][accept*="image"]', { timeout: 6000 });
-        if (!fileInput) throw new Error('Input de anexo de imagem não encontrado no WhatsApp Web.');
-        await fileInput.uploadFile(tmpPath);
-        previewReady = await page.waitForSelector(sendBtnSelector, { timeout: 10000 }).catch(() => null);
-      } finally {
-        try {
-          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-        } catch (_) {}
-      }
-    }
-
-    if (!previewReady) {
-      throw new Error('Prévia de envio de imagem não abriu no WhatsApp Web.');
-    }
-
-    await new Promise((r) => setTimeout(r, 400));
-
-    // 3. Insere legenda + menções se houver campo de legenda
-    const mentionsList = this._parseMentions(task.mentions);
-    const hasMentions = mentionsList.length > 0;
-    const captionText = String(task.messageText || '').trim();
-    if (captionText || hasMentions) {
-      const captionEl = await page.$(captionSelector);
-      if (captionEl) {
-        await captionEl.click();
-        if (captionText) {
-          await this._insertMultilineText(page, captionText, captionSelector);
-        }
-        if (hasMentions) {
-          await this._insertMentions(page, mentionsList, captionSelector);
-        }
-        await new Promise((r) => setTimeout(r, 250));
-      }
-    }
-
-    // 4. Dispara o envio da imagem
-    const sendBtn = await page.$(sendBtnSelector);
-    if (sendBtn) {
-      await sendBtn.click();
-    } else {
-      await page.keyboard.press('Enter');
-    }
-    await new Promise((r) => setTimeout(r, 1200));
+    return sendImageInOpenChat(this, page, composer, composerSelector, task);
   }
 
   async _processQueue() {
