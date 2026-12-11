@@ -3,8 +3,11 @@ const os = require('os');
 const path = require('path');
 
 /**
- * Localiza o campo de legenda (caption) do modal de prévia de imagem no WhatsApp Web,
- * marcando-o com `data-nr-caption="1"` para garantir foco e inserção exatos.
+ * Inspeciona os editores visíveis e localiza EXCLUSIVAMENTE o campo de legenda
+ * do modal de prévia de imagem no WhatsApp Web.
+ *
+ * Nunca seleciona a busca (#side) nem o campo de mensagem normal do chat
+ * ("Digite uma mensagem" / footer / conversation-compose-box-input).
  */
 async function findMediaCaptionInput(page) {
   return page.evaluate(() => {
@@ -13,35 +16,74 @@ async function findMediaCaptionInput(page) {
     const isVisible = (el) => {
       if (!el) return false;
       const r = el.getBoundingClientRect();
-      return r.width > 80 && r.height > 14 && window.getComputedStyle(el).visibility !== 'hidden';
+      if (r.width < 80 || r.height < 14) return false;
+      const st = window.getComputedStyle(el);
+      return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
     };
 
-    const specificSelectors = [
-      '[data-testid="media-caption-input-container"] div[contenteditable="true"]',
-      'div[contenteditable="true"][aria-placeholder*="legenda" i]',
-      'div[contenteditable="true"][aria-placeholder*="caption" i]',
-      'div[contenteditable="true"][aria-label*="legenda" i]',
-      'div[contenteditable="true"][aria-label*="caption" i]',
-      'div[contenteditable="true"][data-tab="10"]'
-    ];
+    const getAttrBundle = (el) => {
+      const ariaLabel = el.getAttribute('aria-label') || '';
+      const ariaPlaceholder = el.getAttribute('aria-placeholder') || '';
+      const placeholder = el.getAttribute('placeholder') || '';
+      const testId = el.getAttribute('data-testid') || '';
+      const dataTab = el.getAttribute('data-tab') || '';
+      const parentText = (el.parentElement && el.parentElement.parentElement)
+        ? String(el.parentElement.parentElement.innerText || '').slice(0, 80)
+        : '';
+      return {
+        ariaLabel,
+        ariaPlaceholder,
+        placeholder,
+        testId,
+        dataTab,
+        parentText,
+        combined: `${ariaLabel} | ${ariaPlaceholder} | ${placeholder} | ${testId} | ${parentText}`.toLowerCase()
+      };
+    };
 
-    for (const sel of specificSelectors) {
-      const el = document.querySelector(sel);
-      if (isVisible(el)) {
+    const isChatOrSearchComposer = (el, info) => {
+      if (el.closest('#side')) return true;
+      if (el.closest('footer') || el.closest('#main footer')) return true;
+      if (el.closest('[data-testid="conversation-compose-box-input"]')) return true;
+      if (info.testId === 'conversation-compose-box-input') return true;
+      // "Digite uma mensagem" / "Type a message" / "Pesquisar" pertencem ao chat normal ou busca
+      if (/digite uma mensagem|type a message|pesquisar|search/i.test(`${info.ariaLabel} ${info.ariaPlaceholder} ${info.placeholder}`)) {
+        return true;
+      }
+      return false;
+    };
+
+    const allVisible = Array.from(document.querySelectorAll('div[contenteditable="true"], [contenteditable="true"]'))
+      .filter(isVisible)
+      .map((el) => ({ el, info: getAttrBundle(el) }));
+
+    // 1ª prioridade: match explícito por "legenda" / "caption" / container de mídia
+    for (let i = allVisible.length - 1; i >= 0; i--) {
+      const { el, info } = allVisible[i];
+      if (isChatOrSearchComposer(el, info)) continue;
+      if (
+        el.closest('[data-testid="media-caption-input-container"]') ||
+        /legenda|caption/i.test(info.combined)
+      ) {
         el.setAttribute('data-nr-caption', '1');
-        return '[data-nr-caption="1"]';
+        return {
+          selector: '[data-nr-caption="1"]',
+          matchedBy: `explicit(${info.ariaLabel || info.ariaPlaceholder || 'caption'})`,
+          visibleEditors: allVisible.length
+        };
       }
     }
 
-    // Fallback genérico: editor contenteditable visível fora da barra lateral (#side) e do footer normal (#main footer)
-    const candidates = Array.from(document.querySelectorAll(
-      'div[contenteditable="true"][role="textbox"], div[contenteditable="true"][data-lexical-editor="true"], div[contenteditable="true"]'
-    ));
-    for (const el of candidates) {
-      if (!isVisible(el)) continue;
-      if (el.closest('#side') || el.closest('#main footer')) continue;
-      el.setAttribute('data-nr-caption', '1');
-      return '[data-nr-caption="1"]';
+    // 2ª prioridade: último editor visível no DOM (portal do modal fica no fim do DOM) que não seja busca nem chat composer
+    const nonChat = allVisible.filter(({ el, info }) => !isChatOrSearchComposer(el, info));
+    if (nonChat.length > 0) {
+      const chosen = nonChat[nonChat.length - 1];
+      chosen.el.setAttribute('data-nr-caption', '1');
+      return {
+        selector: '[data-nr-caption="1"]',
+        matchedBy: `portal-last(${chosen.info.ariaLabel || chosen.info.ariaPlaceholder || chosen.info.dataTab || 'editor'})`,
+        visibleEditors: allVisible.length
+      };
     }
 
     return null;
@@ -49,9 +91,56 @@ async function findMediaCaptionInput(page) {
 }
 
 /**
- * Envia uma imagem PNG no chat já aberto do WhatsApp Web, garantindo a inserção
- * da legenda + menções (com fallback de digitação linha a linha e fallback pós-envio).
+ * Localiza o botão verde de Enviar do modal de mídia (fora de #side e fora do footer do chat).
+ * Prioriza o último botão visível no DOM (portal do modal).
  */
+async function findModalSendButton(page, sendBtnSelector) {
+  return page.evaluate((sel) => {
+    document.querySelectorAll('[data-nr-modal-send="1"]').forEach((n) => n.removeAttribute('data-nr-modal-send'));
+
+    const isVis = (el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return false;
+      const st = window.getComputedStyle(el);
+      return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
+    };
+
+    const candidates = Array.from(document.querySelectorAll(sel)).filter((n) => {
+      if (n.closest('#side') || n.closest('footer') || n.closest('#main footer')) return false;
+      return isVis(n);
+    });
+
+    if (candidates.length > 0) {
+      const last = candidates[candidates.length - 1];
+      const clickable = last.closest('div[role="button"], button') || last;
+      clickable.setAttribute('data-nr-modal-send', '1');
+      return '[data-nr-modal-send="1"]';
+    }
+    return null;
+  }, sendBtnSelector).catch(() => null);
+}
+
+/**
+ * Digita texto multilinha via eventos reais de teclado do Puppeteer (isTrusted: true),
+ * convertendo `* ` no início da linha em `• ` para evitar lista duplicada (`* *`) no Lexical.
+ */
+async function typeCaptionMultiline(page, text) {
+  const lines = String(text || '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const safeLine = lines[i].replace(/^\*\s+/, '• ');
+    if (safeLine.length > 0) {
+      await page.keyboard.type(safeLine, { delay: 6 });
+    }
+    if (i < lines.length - 1) {
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('Enter');
+      await page.keyboard.up('Shift');
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  }
+}
+
 async function sendImageInOpenChat(client, page, composer, composerSelector, task) {
   const buffer = Buffer.isBuffer(task.imageBuffer)
     ? task.imageBuffer
@@ -60,12 +149,17 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
       : Buffer.from(task.imageBuffer);
 
   const fileName = task.fileName || 'equipes-turno.png';
-  const sendBtnSelector = '[data-testid="send"], span[data-icon="send"], span[data-icon="wds-ic-send-filled"], div[role="button"][aria-label*="Enviar" i], div[role="button"][aria-label*="Send" i]';
+  const sendBtnSelector = '[data-testid="send"], span[data-icon="send"], span[data-icon="wds-ic-send-filled"], div[role="button"][aria-label*="Enviar" i], div[role="button"][aria-label*="Send" i], button[aria-label*="Enviar" i], button[aria-label*="Send" i]';
 
+  // Limpa eventual rascunho anterior no composer do chat
   await composer.click();
-  await new Promise((r) => setTimeout(r, 150));
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
+  await page.keyboard.press('Backspace');
+  await new Promise((r) => setTimeout(r, 120));
 
-  // 1. Tenta colar a imagem PNG direto via ClipboardEvent('paste')
+  // 1. Cola a imagem PNG via ClipboardEvent('paste')
   const base64 = buffer.toString('base64');
   await page.evaluate((sel, b64, name) => {
     try {
@@ -85,20 +179,17 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
     }
   }, composerSelector, base64, fileName).catch(() => false);
 
-  let resolvedCaptionSel = null;
-  for (let i = 0; i < 12; i++) {
-    resolvedCaptionSel = await findMediaCaptionInput(page);
-    if (resolvedCaptionSel) break;
-    await new Promise((r) => setTimeout(r, 300));
+  let captionInfo = null;
+  let modalSendSel = null;
+  for (let i = 0; i < 20; i++) {
+    captionInfo = await findMediaCaptionInput(page);
+    modalSendSel = await findModalSendButton(page, sendBtnSelector);
+    if (captionInfo && modalSendSel) break;
+    await new Promise((r) => setTimeout(r, 250));
   }
 
-  let previewReady = Boolean(resolvedCaptionSel);
-  if (!previewReady) {
-    previewReady = Boolean(await page.waitForSelector(sendBtnSelector, { timeout: 1000 }).catch(() => null));
-  }
-
-  // 2. Fallback: anexa via input[type="file"] usando arquivo temporário
-  if (!previewReady) {
+  // 2. Fallback de upload via input[type="file"] caso o paste não tenha aberto o modal
+  if (!captionInfo && !modalSendSel) {
     const tmpPath = path.join(os.tmpdir(), `northradar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`);
     try {
       fs.writeFileSync(tmpPath, buffer);
@@ -111,12 +202,12 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
       const fileInput = await page.waitForSelector('input[type="file"][accept*="image"]', { timeout: 6000 });
       if (!fileInput) throw new Error('Input de anexo de imagem não encontrado no WhatsApp Web.');
       await fileInput.uploadFile(tmpPath);
-      for (let i = 0; i < 20; i++) {
-        resolvedCaptionSel = await findMediaCaptionInput(page);
-        if (resolvedCaptionSel) break;
-        await new Promise((r) => setTimeout(r, 300));
+      for (let i = 0; i < 24; i++) {
+        captionInfo = await findMediaCaptionInput(page);
+        modalSendSel = await findModalSendButton(page, sendBtnSelector);
+        if (captionInfo && modalSendSel) break;
+        await new Promise((r) => setTimeout(r, 250));
       }
-      previewReady = Boolean(resolvedCaptionSel) || Boolean(await page.waitForSelector(sendBtnSelector, { timeout: 4000 }).catch(() => null));
     } finally {
       try {
         if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
@@ -124,87 +215,96 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
     }
   }
 
-  if (!previewReady) {
-    throw new Error('Prévia de envio de imagem não abriu no WhatsApp Web.');
+  if (!captionInfo && !modalSendSel) {
+    throw new Error('Modal de prévia de imagem não abriu no WhatsApp Web.');
   }
 
-  await new Promise((r) => setTimeout(r, 350));
+  // Aguarda animação do modal estabilizar completamente
+  await new Promise((r) => setTimeout(r, 500));
 
-  // 3. Insere legenda + menções no campo de legenda da prévia
   const mentionsList = client._parseMentions(task.mentions);
   const hasMentions = mentionsList.length > 0;
   const captionText = String(task.messageText || '').trim();
   let captionInserted = false;
+  let captionLenBeforeSend = 0;
+  let matchedBy = captionInfo ? captionInfo.matchedBy : 'none';
 
+  // 3. Digita a previsão com eventos reais de teclado (isTrusted: true) direto na legenda do modal
   if (captionText || hasMentions) {
-    if (!resolvedCaptionSel) {
-      resolvedCaptionSel = await findMediaCaptionInput(page);
+    let captionEl = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      captionInfo = await findMediaCaptionInput(page);
+      if (captionInfo && captionInfo.selector) {
+        matchedBy = captionInfo.matchedBy;
+        captionEl = await page.$(captionInfo.selector);
+        if (captionEl) break;
+      }
+      await new Promise((r) => setTimeout(r, 250));
     }
-    if (resolvedCaptionSel) {
-      const captionEl = await page.$(resolvedCaptionSel);
-      if (captionEl) {
-        await captionEl.click();
-        await new Promise((r) => setTimeout(r, 150));
-        if (captionText) {
-          await client._insertMultilineText(page, captionText, resolvedCaptionSel);
-          const hasText = await page.evaluate((sel) => {
-            const el = document.querySelector(sel);
-            return Boolean(el && (el.innerText || '').trim().length > 0);
-          }, resolvedCaptionSel).catch(() => false);
-          if (!hasText) {
-            await captionEl.click();
-            const lines = captionText.split(/\r?\n/);
-            for (let i = 0; i < lines.length; i++) {
-              if (lines[i].length > 0) await page.keyboard.type(lines[i], { delay: 4 });
-              if (i < lines.length - 1) {
-                await page.keyboard.down('Shift');
-                await page.keyboard.press('Enter');
-                await page.keyboard.up('Shift');
-              }
-            }
-          }
-        }
-        if (hasMentions) {
-          await client._insertMentions(page, mentionsList, resolvedCaptionSel);
-        }
+
+    if (captionEl && captionInfo) {
+      await captionEl.click();
+      await new Promise((r) => setTimeout(r, 200));
+
+      if (captionText) {
+        await typeCaptionMultiline(page, captionText);
+        await new Promise((r) => setTimeout(r, 300));
+
+        captionLenBeforeSend = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          return el ? String(el.innerText || el.textContent || '').trim().length : -1;
+        }, captionInfo.selector).catch(() => -1);
+
+        captionInserted = captionLenBeforeSend >= 10;
+      } else {
         captionInserted = true;
+      }
+
+      if (captionInserted && hasMentions) {
+        const refreshed = await findMediaCaptionInput(page);
+        const sel = (refreshed && refreshed.selector) || captionInfo.selector;
+        await client._insertMentions(page, mentionsList, sel);
         await new Promise((r) => setTimeout(r, 250));
       }
     }
   }
 
-  // 4. Dispara o envio da imagem (priorizando o botão de envio do modal fora do footer)
-  const clickedModalSend = await page.evaluate((sel) => {
-    const nodes = Array.from(document.querySelectorAll(sel));
-    const modalBtn = nodes.find((n) => !n.closest('#main footer') && n.getBoundingClientRect().width > 0);
-    const target = modalBtn || nodes.find((n) => n.getBoundingClientRect().width > 0);
-    if (target) {
-      target.click();
-      return true;
+  // 4. Dispara o envio clicando no botão verde do modal (mesmo fluxo comprovado que envia imagem + legenda juntos)
+  let submitMethod = 'none';
+  modalSendSel = await findModalSendButton(page, sendBtnSelector);
+  if (modalSendSel) {
+    const btnHandle = await page.$(modalSendSel);
+    if (btnHandle) {
+      await btnHandle.click();
+      submitMethod = 'modal-btn-click';
     }
-    return false;
-  }, sendBtnSelector).catch(() => false);
+  }
 
-  if (!clickedModalSend) {
+  if (submitMethod === 'none') {
     await page.keyboard.press('Enter');
+    submitMethod = 'enter-fallback';
   }
-  await new Promise((r) => setTimeout(r, 1400));
 
-  // 5. Garantia absoluta: se o campo de legenda não pôde ser preenchido, envia o texto logo após a imagem
-  if ((captionText || hasMentions) && !captionInserted) {
-    const freshComposer = await page.waitForSelector(composerSelector, { timeout: 8000 }).catch(() => null);
-    if (freshComposer) {
-      await freshComposer.click();
-      if (captionText) {
-        await client._insertMultilineText(page, captionText, composerSelector);
-      }
-      if (hasMentions) {
-        await client._insertMentions(page, mentionsList, composerSelector);
-      }
-      await page.keyboard.press('Enter');
-      await new Promise((r) => setTimeout(r, 800));
-    }
+  await new Promise((r) => setTimeout(r, 800));
+  if (await findMediaCaptionInput(page)) {
+    await page.keyboard.press('Enter');
+    submitMethod += '+enter';
   }
+
+  // Aguarda fechamento do modal e upload da mídia
+  for (let i = 0; i < 12; i++) {
+    if (!(await findMediaCaptionInput(page))) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  await new Promise((r) => setTimeout(r, 700));
+
+  return {
+    modalEditorFound: Boolean(captionInfo),
+    captionInserted,
+    captionLenBeforeSend,
+    insertMethod: `keyboard(${matchedBy})`,
+    submitMethod
+  };
 }
 
 module.exports = {

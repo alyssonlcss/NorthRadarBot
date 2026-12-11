@@ -238,8 +238,9 @@ class WhatsAppClient extends EventEmitter {
       const page = this._page;
       const { composer, composerSelector } = await this._openChat(page, task.groupName);
 
+      let mediaDebug = null;
       if (task.type === 'image') {
-        await this._sendImageInOpenChat(page, composer, composerSelector, task);
+        mediaDebug = await this._sendImageInOpenChat(page, composer, composerSelector, task);
       } else {
         await composer.click();
         await page.keyboard.down('Control');
@@ -267,7 +268,7 @@ class WhatsAppClient extends EventEmitter {
         await new Promise((r) => setTimeout(r, 800));
       }
 
-      task.resolve({ success: true, timestamp: new Date().toISOString() });
+      task.resolve({ success: true, timestamp: new Date().toISOString(), mediaDebug });
     } catch (err) {
       console.error('[WhatsAppClient] Erro ao enviar mensagem:', err);
       task.reject(err);

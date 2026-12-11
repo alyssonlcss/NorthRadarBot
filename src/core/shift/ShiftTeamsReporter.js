@@ -2,6 +2,11 @@ const fs = require('fs');
 const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
+const {
+  summarizeExtrasByType,
+  formatImageCaption,
+  formatWhatsAppMessage
+} = require('./ShiftReportFormatter');
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -255,13 +260,28 @@ class ShiftTeamsReporter {
     const extraTags = this._getAllExtraTags(poloObj);
     const keywords = cfg.keywords || { propria: [], parceiras: [] };
 
+    // Mapa de {Tipo Equipe} vindo do Spotfire Produtividade M300 (usado para detalhar Equipes Extras)
+    const m300TypeByTeam = new Map();
+    if (m300Merged) {
+      const allM300Entries = [
+        ...(Array.isArray(m300Merged.emTurno) ? m300Merged.emTurno : []),
+        ...(Array.isArray(m300Merged.turnoFuturo) ? m300Merged.turnoFuturo : []),
+        ...(Array.isArray(m300Merged.turnoFinalizado) ? m300Merged.turnoFinalizado : [])
+      ];
+      for (const eq of allM300Entries) {
+        const key = String((eq && (eq.Equipe || eq.equipe)) || '').trim().toUpperCase();
+        const rawType = String((eq && (eq['Tipo Equipe'] || eq.tipoEquipe || eq.TipoEquipe)) || '').trim();
+        if (key && rawType) m300TypeByTeam.set(key, rawType);
+      }
+    }
+
     const basesMap = new Map();
     for (const base of (poloObj.bases || [])) {
       basesMap.set(base.name, {
         baseName: base.name,
         emergencyPropria: new Set(),
         emergencyParceira: new Set(),
-        extrasActive: new Set()
+        extrasActive: new Map()
       });
     }
 
@@ -282,7 +302,7 @@ class ShiftTeamsReporter {
         if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
         else bucket.emergencyParceira.add(cls.team);
       } else if (dailyOrderedSet.has(cls.team) || v._hasExtraOrder || hasActiveInc) {
-        bucket.extrasActive.add(cls.team);
+        bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
       }
     }
 
@@ -310,7 +330,8 @@ class ShiftTeamsReporter {
           else bucket.emergencyParceira.add(cls.team);
         } else {
           // Toda equipe extra presente em m300Merged.emTurno está efetivamente em turno agora
-          bucket.extrasActive.add(cls.team);
+          const rawType = String((eq && (eq['Tipo Equipe'] || eq.tipoEquipe || eq.TipoEquipe)) || '').trim() || m300TypeByTeam.get(cls.team) || '';
+          bucket.extrasActive.set(cls.team, rawType);
         }
       }
     } else if (useM300 && Array.isArray(m300Rows)) {
@@ -329,7 +350,7 @@ class ShiftTeamsReporter {
           if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
           else bucket.emergencyParceira.add(cls.team);
         } else if (dailyOrderedSet.has(cls.team) || (row && row.ordem)) {
-          bucket.extrasActive.add(cls.team);
+          bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
         }
       }
     }
@@ -343,7 +364,7 @@ class ShiftTeamsReporter {
         if (!cls || cls.category !== 'extra') continue;
         const bucket = basesMap.get(cls.baseName);
         if (bucket) {
-          bucket.extrasActive.add(cls.team);
+          bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
           seenTeams.add(cls.team);
         }
       }
@@ -368,7 +389,8 @@ class ShiftTeamsReporter {
         emergencyPropria: ep,
         emergencyParceira: et,
         extrasTotal: ex,
-        extrasTeams: [...bucket.extrasActive]
+        extrasTeams: [...bucket.extrasActive.keys()],
+        extrasByType: summarizeExtrasByType(bucket.extrasActive)
       });
     }
 
@@ -429,52 +451,11 @@ class ShiftTeamsReporter {
   }
 
   formatWhatsAppMessage(report) {
-    const schedLabel = (report.schedule && report.schedule.label) ? report.schedule.label : 'Equipes em Turno';
-    const rt = report.realtime;
-
-    const rtTotalEmTurno = (rt.emergencyTotal || 0) + (rt.extrasTotal || 0);
-    const lines = [
-      `📋 *EQUIPES EM TURNO — POLO ${report.polo}*`,
-      `🕐 *${schedLabel}* | ${report.generatedAtLabel}`,
-      '',
-      '📊 *TEMPO REAL (AGORA)*',
-      `• *Total Polo:* *${rtTotalEmTurno}* | Emerg: *${rt.emergencyTotal}* (${rt.emergencyPropria} Próprias / ${rt.emergencyParceira} Parceiras) | Extras: *${rt.extrasTotal}*`,
-      '────────────────────'
-    ];
-
-    for (const b of rt.bases) {
-      const baseTotal = (b.emergencyTotal || 0) + (b.extrasTotal || 0);
-      lines.push(`• *${b.baseName}:* *${baseTotal}* | Emerg: ${b.emergencyTotal} (${b.emergencyPropria} Próprias / ${b.emergencyParceira} Parceiras) | Extras: ${b.extrasTotal}`);
-    }
-
-    if (report.forecast) {
-      const fc = report.forecast;
-      lines.push('');
-      lines.push(`🔮 *PREVISÃO — TURNO ${fc.shift}*`);
-      lines.push(`* Total Previsto: *${fc.total}* (${fc.totalPropria} Próprias | ${fc.totalParceira} Parceiras)`);
-      lines.push('────────────────────');
-      for (const b of fc.bases) {
-        lines.push(`* ${b.baseName}: *${b.total}* (${b.propria} Próprias | ${b.parceira} Parceiras)`);
-      }
-    }
-
-    return lines.join('\n');
+    return formatWhatsAppMessage(report);
   }
 
   formatImageCaption(report) {
-    if (!report || !report.forecast) {
-      return '';
-    }
-    const fc = report.forecast;
-    const lines = [
-      `🔮 *PREVISÃO — TURNO ${fc.shift}*`,
-      `* Total Previsto: *${fc.total}* (${fc.totalPropria} Próprias | ${fc.totalParceira} Parceiras)`,
-      '────────────────────'
-    ];
-    for (const b of fc.bases) {
-      lines.push(`* ${b.baseName}: *${b.total}* (${b.propria} Próprias | ${b.parceira} Parceiras)`);
-    }
-    return lines.join('\n');
+    return formatImageCaption(report);
   }
 
   async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
@@ -496,6 +477,7 @@ class ShiftTeamsReporter {
     }
 
     const caption = report.captionText || this.formatImageCaption(report);
+    this._store.addLog('INFO', `📤 [Equipes em Turno] Polo ${report.polo} | imagem=${Boolean(report.imageDataUrl)} | previsão=${report.forecast ? `Turno ${report.forecast.shift}` : 'nenhuma'} | legenda=${caption.length} chars`);
 
     let res = null;
     if (report.imageDataUrl && typeof this._whatsapp.sendImageMessage === 'function') {
@@ -516,7 +498,8 @@ class ShiftTeamsReporter {
     }
     if (res && res.success) {
       const label = scheduleItem ? `${scheduleItem.label || scheduleItem.id} (${scheduleItem.time || 'manual'})` : 'Manual';
-      this._store.addLog('SUCCESS', `✅ [Equipes em Turno] Polo ${report.polo} (${label}) enviado para [${groupName}].`);
+      const dbg = res.mediaDebug ? ` [modal=${res.mediaDebug.modalEditorFound}, legendaOk=${res.mediaDebug.captionInserted}, len=${res.mediaDebug.captionLenBeforeSend}, via=${res.mediaDebug.insertMethod}/${res.mediaDebug.submitMethod}]` : '';
+      this._store.addLog('SUCCESS', `✅ [Equipes em Turno] Polo ${report.polo} (${label}) enviado para [${groupName}].${dbg}`);
       this._store.recordSentAlert({
         tipo: 'shiftReport',
         incidencia: `TURNO-${report.polo}-${scheduleItem ? (scheduleItem.time || 'MANUAL') : 'MANUAL'}`,
