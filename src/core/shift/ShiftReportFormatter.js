@@ -219,8 +219,12 @@ function buildExtrasLines(basesSummary = []) {
 
 function buildForecastLines(forecast) {
   if (!forecast) return [];
+  const shiftKey = String(forecast.shift || '').trim().toUpperCase();
+  const loginCutoff = shiftKey === 'C'
+    ? ' | Login até 15hrs'
+    : (shiftKey === 'D' ? ' | Login até 22hrs' : '');
   const lines = [
-    `🔮 *PREVISÃO — TURNO ${forecast.shift}*`,
+    `🔮 *PREVISÃO — TURNO ${shiftKey}${loginCutoff}*`,
     `• Total Previsto: *${forecast.total}* (${forecast.totalPropria} Próprias / ${forecast.totalParceira} Parceiras)`,
     '────────────────────'
   ];
