@@ -379,35 +379,52 @@ class RulesEngine {
   _getTeamLatestActivityTimestamp(tInfo) { return getTeamLatestActivityTimestamp(tInfo); }
   _parseTimestamp(val) { return parseTimestamp(val); }
 
-  _checkSla2Recurso(inc, deslRows = []) {
-    if (Array.isArray(deslRows) && deslRows.length > 0) {
-      const completedTeams = deslRows.filter((r) => (
-        hasValidStageValue(r.acionada) && hasValidStageValue(r.emDeslocamento) &&
-        hasValidStageValue(r.noLocal) && hasValidStageValue(r.liberada) &&
-        !isNaN(r.liberadaTimestamp) && r.liberadaTimestamp > 0
-      )).sort((a, b) => a.liberadaTimestamp - b.liberadaTimestamp);
+  _hasSecondResourceIndicator(inc, deslRows = []) {
+    if (Array.isArray(deslRows) && deslRows.length >= 2) return true;
+    if (inc && (inc.temSegundoRecurso || inc.segundoRecursoSolicitadoEm)) return true;
+    const obsText = `${(inc && inc.observacao) || ''} ${(inc && inc.observacoes) || ''} ${(inc && inc.notas) || ''}`;
+    if (!obsText.trim()) return false;
+    return /\b(2[º°o]?\s*recurso|segundo\s+recurso|equipe\s+pesada|linha\s+viva|caminh[aã]o\s+cesto|cesto\s+a[eé]reo|guindauto|munck|skay|sky\b|solicita\w*\s+(?:apoio|recurso|equipe)|aguardando\s+(?:apoio|recurso|equipe|pesada)|necess[aá]ri[oa]\s+(?:apoio|recurso|equipe|pesada|cesto|skay|sky|munck|guindauto|poda|linha\s+viva))/i.test(obsText);
+  }
 
-      const incConcluida = /CONCLU|FINALIZ|ENCERRAD|INACTIVE/i.test(String(inc.estado || inc.status || ''));
-      if (completedTeams.length > 0 && !incConcluida) {
-        const firstTeam = completedTeams[0];
-        const elapsedHours = (Date.now() - firstTeam.liberadaTimestamp) / 3600000;
-        if (elapsedHours >= 5) {
-          return {
-            label: 'Regra 3: Prazo de 2º Recurso Excedido (> 5h)',
-            detail: `1ª equipe (${firstTeam.equipe}) liberada há ${elapsedHours.toFixed(1)}h. Limite de 5h ultrapassado.`
-          };
-        }
-        if (elapsedHours >= 4) {
-          const remainingMin = Math.max(0, Math.round((5 - elapsedHours) * 60));
-          return {
-            label: 'Regra 3: Prazo de 2º Recurso em Alerta (>= 4h)',
-            detail: `1ª equipe (${firstTeam.equipe}) liberada há ${elapsedHours.toFixed(1)}h. Restam ${remainingMin} min para 5h.`
-          };
-        }
+  _checkSla2Recurso(inc, deslRows = []) {
+    const incConcluida = /CONCLU|FINALIZ|ENCERRAD|INACTIVE/i.test(String((inc && (inc.estado || inc.status)) || ''));
+    if (incConcluida) return null;
+
+    const clientes = Number((inc && (inc.clientes ?? inc.clientesAfetadosAtual ?? inc.afetacaoMaxima)) ?? 0);
+    const completedTeams = Array.isArray(deslRows)
+      ? deslRows.filter((r) => (
+          hasValidStageValue(r.acionada) && hasValidStageValue(r.emDeslocamento) &&
+          hasValidStageValue(r.noLocal) && hasValidStageValue(r.liberada) &&
+          !isNaN(r.liberadaTimestamp) && r.liberadaTimestamp > 0
+        )).sort((a, b) => a.liberadaTimestamp - b.liberadaTimestamp)
+      : [];
+
+    // Afetação zerada com 2+ equipes concluídas/liberadas: probabilidade mínima de precisar de 3º recurso
+    if (clientes <= 0 && completedTeams.length >= 2) return null;
+
+    // Sem evidência real de 2º recurso (apenas 1 equipe sem indicação de apoio/2º recurso)
+    if (!this._hasSecondResourceIndicator(inc, deslRows)) return null;
+
+    if (completedTeams.length > 0) {
+      const firstTeam = completedTeams[0];
+      const elapsedHours = (Date.now() - firstTeam.liberadaTimestamp) / 3600000;
+      if (elapsedHours >= 5) {
+        return {
+          label: 'Regra 3: Prazo de 2º Recurso Excedido (> 5h)',
+          detail: `1ª equipe (${firstTeam.equipe}) liberada há ${elapsedHours.toFixed(1)}h. Limite de 5h ultrapassado.`
+        };
+      }
+      if (elapsedHours >= 4) {
+        const remainingMin = Math.max(0, Math.round((5 - elapsedHours) * 60));
+        return {
+          label: 'Regra 3: Prazo de 2º Recurso em Alerta (>= 4h)',
+          detail: `1ª equipe (${firstTeam.equipe}) liberada há ${elapsedHours.toFixed(1)}h. Restam ${remainingMin} min para 5h.`
+        };
       }
     }
 
-    if (inc.segundoRecursoSolicitadoEm) {
+    if (inc && inc.segundoRecursoSolicitadoEm) {
       const elapsedMinutes = (Date.now() - new Date(inc.segundoRecursoSolicitadoEm).getTime()) / 60000;
       if (elapsedMinutes >= 300) return { label: 'Regra 3: Prazo de 2º Recurso Excedido (> 5h)', detail: `${Math.round(elapsedMinutes / 60)}h desde a solicitação sem atendimento` };
       if (elapsedMinutes >= 240) return { label: 'Regra 3: Prazo de 2º Recurso em Alerta (>= 4h)', detail: 'Atingiu 4h de espera sem confirmação' };
