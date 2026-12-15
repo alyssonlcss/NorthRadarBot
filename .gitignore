@@ -6,6 +6,9 @@ node_modules/
 .env*.local
 !.env.example
 
+# Configuração operacional (polos, bases, equipes, alimentadores)
+polos.json
+
 # Sessões do WhatsApp e Perfis de Navegador
 whatsapp-session/
 whatsapp_session/

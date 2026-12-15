@@ -1,0 +1,40 @@
+{
+  "polos": [
+    {
+      "name": "POLO_ALPHA",
+      "extraTeamTags": {
+        "poda": "-PD-",
+        "manutencaoLeve": "-ML-",
+        "equipeApoio": "-EP-",
+        "linhaVivaCompleta": "-LC-",
+        "linhaVivaLeve": "-LL-",
+        "corte": "-CO-",
+        "manutencaoPesada": "-MP-",
+        "perdas": "-IN-",
+        "inspetor": "-EN-",
+        "motorizada": "-MO-",
+        "linhaViva": "-LV-",
+        "leveManutencao": "-LM-"
+      },
+      "bases": [
+        {
+          "name": "Base Alpha",
+          "emergencyTeams": [
+            "ALP-",
+            "ALB-"
+          ],
+          "propria": [
+            "ALP-"
+          ],
+          "parceira": [
+            "ALB-"
+          ],
+          "alimentadores": [
+            "ALM01A1",
+            "ALM01A2"
+          ]
+        }
+      ]
+    }
+  ]
+}
