@@ -97,60 +97,66 @@
 
       <!-- ABA NOVA: INCIDÊNCIAS CRÍTICAS (APURAÇÃO OPERACIONAL / COLETA DE INFORMAÇÕES) -->
       <section class="tab-view" id="view-critical">
-        <!-- CONFIGURAÇÕES DE ENVIO E DESTINO DA ABA CRÍTICA -->
-        <div class="section-card">
-          <div class="section-card-header">
-            <div>
-              <h3>🚨 Configuração de Apuração — Incidências Críticas</h3>
-              <span class="sub-hint">Critérios: Estado ACTIVO + CHI &ge; 800 + Duração &ge; 8h + Afetação &ge; 100 clientes + 1ª Equipe com 4 etapas concluídas</span>
+        <div class="critical-top-grid">
+          <!-- CONFIGURAÇÕES DE ENVIO E DESTINO DA ABA CRÍTICA -->
+          <div class="section-card">
+            <div class="section-card-header">
+              <div>
+                <h3>🚨 Configuração de Apuração — Incidências Críticas</h3>
+                <span class="sub-hint">ACTIVO + CHI &ge; 800 + Duração &ge; 8h + &ge; 100 clientes + 1ª Equipe com 4 etapas</span>
+              </div>
+              <button type="button" class="btn-primary" id="btnSaveCriticalConfig">💾 Salvar</button>
             </div>
-            <button type="button" class="btn-primary" id="btnSaveCriticalConfig">💾 Salvar Configuração</button>
-          </div>
 
-          <div class="critical-config-grid">
-            <div class="critical-toggle-box">
-              <label class="toggle-control">
-                <input type="checkbox" id="chkCriticalAutoSend" />
+            <div class="critical-config-grid">
+              <div class="critical-toggle-box">
                 <div>
-                  <strong>Envio Automático de Coleta de Informações</strong>
-                  <div class="sub-hint">Quando ativo, envia automaticamente a mensagem interpretativa assim que a incidência atingir os critérios</div>
+                  <strong style="font-size: 13px; color: #f8fafc;">Envio Automático de Coleta de Informações</strong>
+                  <div class="sub-hint">Dispara automaticamente a mensagem interpretativa assim que os critérios forem atingidos</div>
                 </div>
-              </label>
-            </div>
-
-            <div class="critical-inputs-row">
-              <div style="flex: 1;">
-                <label class="field-label">Grupo(s) ou Contato(s) de Destino (separados por vírgula)</label>
-                <input type="text" id="inputCriticalGroups" class="form-input" style="width: 100%;" placeholder="Ex: Apuração COI, Grupo Supervisores, 5585999999999" />
+                <label class="switch-control" title="Ativar/desativar envio automático">
+                  <input type="checkbox" id="chkCriticalAutoSend" />
+                  <span class="switch-slider"></span>
+                </label>
               </div>
-              <div style="flex: 1;">
-                <label class="field-label">Menções / Quem Marcar (separadas por vírgula)</label>
-                <input type="text" id="inputCriticalMentions" class="form-input" style="width: 100%;" placeholder="Ex: @SupervisorBase, @Coordenador, 5585988888888" />
+
+              <div class="critical-inputs-row">
+                <div>
+                  <label class="field-label">Grupo(s) ou Contato(s) de Destino</label>
+                  <input type="text" id="inputCriticalGroups" class="form-input" style="width: 100%;" placeholder="Ex: Apuração COI, Grupo Supervisores" />
+                </div>
+                <div>
+                  <label class="field-label">Menções / Quem Marcar</label>
+                  <input type="text" id="inputCriticalMentions" class="form-input" style="width: 100%;" placeholder="Ex: @SupervisorBase, @Coordenador" />
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- CONSULTA / INSPEÇÃO SOB DEMANDA NO SDE (SAC_Detalhe_Inci.asp) -->
-        <div class="section-card" style="margin-top: 14px;">
-          <div class="section-card-header">
-            <div>
-              <h3>🔍 Analisar Incidência / Manobras SDE Sob Demanda</h3>
-              <span class="sub-hint">Consulte qualquer referência no SAC_Detalhe_Inci.asp (ex: 0042553079 ou BA02521204) para extrair manobras, FEC (&ge; 3m), Maior CHI e formular perguntas</span>
+          <!-- CONSULTA / INSPEÇÃO SOB DEMANDA NO SDE (SAC_Detalhe_Inci.asp) -->
+          <div class="section-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div class="section-card-header">
+              <div>
+                <h3>🔍 Inspeção SDE Sob Demanda</h3>
+                <span class="sub-hint">Extraia manobras ANEEL (&ge; 3m), FEC, Maior CHI e gere a prévia de qualquer referência no <code>SAC_Detalhe_Inci.asp</code></span>
+              </div>
             </div>
-          </div>
-          <div class="form-row">
-            <input type="text" id="inputInspectSdeRef" class="form-input" placeholder="Digite o nº da Incidência ou Referência SDE (ex: 0042553079 ou BA02521204)" />
-            <button type="button" class="btn-action" id="btnInspectSde">⚡ Extrair SDE & Gerar Prévia</button>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div>
+                <label class="field-label" for="inputInspectSdeRef">Número da Incidência ou Referência SDE</label>
+                <input type="text" id="inputInspectSdeRef" class="form-input" style="width: 100%;" placeholder="Ex: 0000000001 ou REF00000001" />
+              </div>
+              <button type="button" class="btn-action" id="btnInspectSde" style="width: 100%; padding: 10px 14px;">⚡ Extrair SDE &amp; Gerar Prévia</button>
+            </div>
           </div>
         </div>
 
         <!-- LISTA DE INCIDÊNCIAS CRÍTICAS DETECTADAS PARA VISUALIZAÇÃO E ENVIO -->
-        <div class="section-card" style="margin-top: 14px;">
+        <div class="section-card" style="margin-top: 18px;">
           <div class="section-card-header">
             <div>
               <h3>📋 Incidências Críticas para Coleta de Informações</h3>
-              <span class="sub-hint">Visualize a análise de gaps das equipes, manobras ANEEL (&ge; 3 min) e edite/envie a mensagem para a Supervisão da Base</span>
+              <span class="sub-hint">Auditoria de gaps das equipes, manobras ANEEL (&ge; 3 min) e prévia editável para envio à Supervisão</span>
             </div>
             <span class="badge-count" id="criticalListCount">0 incidências</span>
           </div>

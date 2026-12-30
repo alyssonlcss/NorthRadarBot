@@ -69,11 +69,13 @@ function initCriticalPanel({ ipcRenderer, state, escapeHtml }) {
           <div class="critical-card-top">
             <div class="critical-card-title">
               <h4>INCIDÊNCIA ${escapeHtml(ordKey)} — ${escapeHtml(item.base || 'N/D')} / ${escapeHtml(item.conjunto || '-')}</h4>
-              <span class="crit-pill danger">⚡ CHI: ${Number(item.chi || 0).toLocaleString('pt-BR')}</span>
-              <span class="crit-pill warn">👥 Clientes: ${item.clientes} (FEC &ge; 3m: ${item.fecClients || item.clientes})</span>
-              <span class="crit-pill info">⏱️ Duração: ${escapeHtml(item.duracao || '-')}</span>
-              ${virouBadge}
-              ${sdeBadge}
+              <div class="critical-pills-row">
+                <span class="crit-pill danger">⚡ CHI: ${Number(item.chi || 0).toLocaleString('pt-BR')}</span>
+                <span class="crit-pill warn">👥 Clientes: ${item.clientes} (FEC &ge; 3m: ${item.fecClients || item.clientes})</span>
+                <span class="crit-pill info">⏱️ Duração: ${escapeHtml(item.duracao || '-')}</span>
+                ${virouBadge}
+                ${sdeBadge}
+              </div>
             </div>
             <div>${statusBadge}</div>
           </div>
