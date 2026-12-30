@@ -9,32 +9,33 @@ const {
   SOURCE_KEYS,
   normalizeSourcesConfig
 } = require('../../core/config/DataSourcesConfig');
+const { icon } = require('./uiIcons');
 
 const SOURCE_META = [
   {
     key: 'openview',
-    icon: '📡',
+    iconName: 'radar',
     name: 'Openview DAPI',
     shortName: 'Openview',
     desc: 'Incidências ativas/programadas (/incidencias/consultar) e login JWT Openview.'
   },
   {
     key: 'equipesBrCe',
-    icon: '🚚',
+    iconName: 'truck',
     name: 'EquipesBrCE (3 métodos)',
     shortName: 'EquipesBrCE',
     desc: 'Viaturas e ordens via /cached, /incidents e /incidents/extras (sem batch-info). Desativar bloqueia o login AD.'
   },
   {
     key: 'm300',
-    icon: '📊',
+    iconName: 'barChart',
     name: 'Produtividade M300 (Spotfire)',
     shortName: 'Produtividade M300',
     desc: 'Tabela de deslocamentos com todas as ordens e equipes em turno. Substitui EquipesBrCE quando desativado.'
   },
   {
     key: 'sde',
-    icon: '⚡',
+    iconName: 'zap',
     name: 'SDE Detalhe & Manobras',
     shortName: 'SDE',
     desc: 'Detalhes de causa e manobras ANEEL (SAC_Detalhe_Inci.asp) para Apuração Crítica.'
@@ -80,7 +81,7 @@ function initSourcesConfigPanel({ ipcRenderer, state }) {
         <label class="source-toggle-card ${isOn ? 'is-on' : 'is-off'}">
           <div class="source-toggle-info">
             <div class="source-toggle-title">
-              <span>${src.icon} <strong>${src.name}</strong></span>
+              <span class="heading-with-icon">${icon(src.iconName, 15)} <strong>${src.name}</strong></span>
               <span class="source-status-badge ${isOn ? 'on' : 'off'}">${isOn ? 'Ativa' : 'Desativada (sem login)'}</span>
             </div>
             <div class="sub-hint">${src.desc}</div>
@@ -144,13 +145,13 @@ function initSourcesConfigPanel({ ipcRenderer, state }) {
         return `
           <label class="rule-source-chip ${stateCls}" title="${meta.desc}">
             <input type="checkbox" class="chk-rule-source" data-rule="${mount.ruleKey}" data-source="${srcKey}" ${isChecked ? 'checked' : ''} ${disabledAttr} />
-            <span>${meta.icon} ${meta.shortName}${suffix}</span>
+            <span class="heading-with-icon">${icon(meta.iconName, 13)} ${meta.shortName}${suffix}</span>
           </label>
         `;
       }).join('');
 
       box.innerHTML = `
-        <div class="rule-sources-label">🔌 Fontes utilizadas nesta regra <span class="sub-hint">(1 request por método no ciclo)</span></div>
+        <div class="rule-sources-label heading-with-icon">${icon('plug', 13)} Fontes utilizadas nesta regra <span class="sub-hint">(1 request por método no ciclo)</span></div>
         <div class="rule-sources-chips">${chipsHtml}</div>
       `;
 

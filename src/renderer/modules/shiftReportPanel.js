@@ -4,6 +4,7 @@ const {
   populateDynamicModeDom,
   bindDynamicSectionEvents
 } = require('./shiftDynamicSection');
+const { icon } = require('./uiIcons');
 
 function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   let localSchedules = [];
@@ -41,10 +42,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       <div class="section-card">
         <div class="section-card-header">
           <div>
-            <h3>📋 Regra 9: Equipes em Turno (Agendado)</h3>
+            <h3 class="heading-with-icon">${icon('clipboard', 16)} Regra 9: Equipes em Turno (Agendado)</h3>
             <span class="sub-hint">Envia a quantidade de equipes disponíveis no polo e por base (Emergenciais Próprias/Parceiras + Extras atuantes no dia) + previsão do próximo turno</span>
           </div>
-          <button type="button" class="btn-primary" id="btnSaveShiftReport">💾 Salvar Equipes em Turno</button>
+          <button type="button" class="btn-primary" id="btnSaveShiftReport">${icon('save', 14)} Salvar Equipes em Turno</button>
         </div>
 
         <div style="margin-bottom: 14px;">
@@ -68,13 +69,13 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
             <div>
-              <h4 style="margin: 0 0 2px 0;">⏰ Envios Agendados por Dia</h4>
+              <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('clock', 15)} Envios Agendados por Dia</h4>
               <span class="sub-hint">Defina quantas vezes ao dia será enviado, o horário de cada disparo e se inclui previsão do próximo turno</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
               <label class="sub-hint" for="inputShiftCount">Qtd. envios:</label>
               <input type="number" id="inputShiftCount" class="form-input" min="1" max="10" value="2" style="width: 68px; text-align: center;" />
-              <button type="button" class="btn-secondary" id="btnAddShiftSlot">+ Horário</button>
+              <button type="button" class="btn-secondary" id="btnAddShiftSlot">${icon('plus', 14)} Horário</button>
             </div>
           </div>
 
@@ -85,7 +86,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
                   <th>Turno / Rótulo</th>
                   <th style="width: 115px;">Horário</th>
                   <th style="width: 190px;">Previsão Próximo Turno</th>
-                  <th style="width: 195px;">Ações</th>
+                  <th style="width: 230px;">Ações</th>
                 </tr>
               </thead>
               <tbody id="shiftSchedulesBody"></tbody>
@@ -97,7 +98,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
 
         <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
           <div style="margin-bottom: 10px;">
-            <h4 style="margin: 0 0 2px 0;">🔮 Previsão de Equipes por Base (Próximo Turno)</h4>
+            <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('calendar', 15)} Previsão de Equipes por Base (Próximo Turno)</h4>
             <span class="sub-hint">Cadastre para cada base a quantidade de equipes Próprias e Parceiras previstas para entrar em cada turno</span>
           </div>
           <div class="table-container">
@@ -116,7 +117,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
 
         <div style="border-top: 1px solid var(--border); padding-top: 14px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <h4 style="margin: 0;">👁️ Pré-visualização da Mensagem (Imagem PNG + Texto)</h4>
+            <h4 class="heading-with-icon" style="margin: 0;">${icon('eye', 15)} Pré-visualização da Mensagem (Imagem PNG + Texto)</h4>
             <span class="sub-hint" id="shiftPreviewStatus">Clique em "Prévia" em qualquer horário para visualizar a contagem real</span>
           </div>
           <div id="shiftPreviewImages" style="display: none; flex-direction: column; gap: 12px; margin-bottom: 10px;"></div>
@@ -126,10 +127,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
             <div>
-              <h4 style="margin: 0 0 2px 0;">🔎 Log de Auditoria por Envio (Equipes, Classificação e Ordens)</h4>
+              <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('search', 15)} Log de Auditoria por Envio (Equipes, Classificação e Ordens)</h4>
               <span class="sub-hint">Detalha quais equipes foram contadas em cada classificação e as ordens vinculadas em cada prévia ou envio</span>
             </div>
-            <button type="button" id="btnRefreshShiftAuditLog" class="btn btn-secondary btn-sm">🔄 Atualizar Log</button>
+            <button type="button" id="btnRefreshShiftAuditLog" class="btn-secondary btn-sm">${icon('refresh', 13)} Atualizar Log</button>
           </div>
           <div id="shiftAuditLogContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; user-select: text; -webkit-user-select: text;">
             <div class="sub-hint">Nenhum envio ou prévia registrada nesta sessão ainda.</div>
@@ -203,10 +204,12 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
               <option value="D" ${fcVal === 'D' ? 'selected' : ''}>+ Previsão Turno D</option>
             </select>
           </td>
-          <td style="display: flex; gap: 6px; align-items: center;">
-            <button type="button" class="btn-secondary btn-shift-preview" data-idx="${idx}" title="Visualizar prévia">👁️ Prévia</button>
-            <button type="button" class="btn-primary btn-shift-send" data-idx="${idx}" title="Enviar agora no WhatsApp">📤</button>
-            <button type="button" class="btn-danger btn-shift-del" data-idx="${idx}" title="Remover horário">✕</button>
+          <td>
+            <div class="shift-slot-actions">
+              <button type="button" class="btn-secondary btn-shift-preview" data-idx="${idx}" title="Visualizar prévia">${icon('eye', 14)} Prévia</button>
+              <button type="button" class="btn-primary btn-shift-send" data-idx="${idx}" title="Enviar agora no WhatsApp">${icon('send', 14)} Enviar</button>
+              <button type="button" class="btn-danger btn-icon-only btn-shift-del" data-idx="${idx}" title="Remover horário">${icon('trash', 14)}</button>
+            </div>
           </td>
         </tr>
       `;
@@ -263,7 +266,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const rowsHtml = [];
     for (const poloGroup of filteredPolos) {
       const poloName = poloGroup.polo || 'POLO';
-      rowsHtml.push(`<tr class="polo-group-row"><td colspan="3"><strong>🌐 POLO ${escapeHtml(poloName)}</strong></td></tr>`);
+      rowsHtml.push(`<tr class="polo-group-row"><td colspan="3"><strong class="heading-with-icon">${icon('globe', 13)} POLO ${escapeHtml(poloName)}</strong></td></tr>`);
       for (const baseObj of (poloGroup.bases || [])) {
         const baseName = baseObj.name;
         rowsHtml.push(`
@@ -301,9 +304,9 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     if (!silent) {
       const btn = document.getElementById('btnSaveShiftReport');
       if (btn) {
-        const orig = btn.textContent;
-        btn.textContent = '✅ Salvo!';
-        setTimeout(() => { btn.textContent = orig; }, 1800);
+        const orig = btn.innerHTML;
+        btn.innerHTML = `${icon('check', 14)} Salvo!`;
+        setTimeout(() => { btn.innerHTML = orig; }, 1800);
       }
     }
   }
@@ -314,13 +317,13 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const statusEl = document.getElementById('shiftPreviewStatus');
     const outEl = document.getElementById('shiftPreviewOutput');
     const imgsEl = document.getElementById('shiftPreviewImages');
-    if (statusEl) statusEl.textContent = '⏳ Calculando equipes em turno e gerando imagem...';
+    if (statusEl) statusEl.innerHTML = `<span class="heading-with-icon">${icon('loader', 13, 'spin')} Calculando equipes em turno e gerando imagem...</span>`;
     if (imgsEl) { imgsEl.style.display = 'none'; imgsEl.innerHTML = ''; }
     if (outEl) { outEl.style.display = 'block'; outEl.textContent = 'Carregando dados em tempo real...'; }
 
     const res = await ipcRenderer.invoke('shift-report-preview', { schedule: sched, polos: getSelectedPolos() });
     if (!res || !res.ok) {
-      if (statusEl) statusEl.textContent = `❌ Erro: ${(res && res.error) || 'falha ao gerar prévia'}`;
+      if (statusEl) statusEl.innerHTML = `<span class="heading-with-icon" style="color:#fda4af;">${icon('xCircle', 13)} Erro: ${escapeHtml((res && res.error) || 'falha ao gerar prévia')}</span>`;
       if (outEl) outEl.textContent = (res && res.error) || 'Erro desconhecido';
       return;
     }
@@ -340,7 +343,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       .map((r) => (r.imageDataUrl ? (r.captionText || '') : r.messageText))
       .filter(Boolean)
       .join('\n\n════════════════════════════\n\n');
-    if (statusEl) statusEl.textContent = `✅ Prévia gerada (${reports.length} polo(s)${withImages.length > 0 ? ' • imagem PNG pronta' : ''})`;
+    if (statusEl) statusEl.innerHTML = `<span class="heading-with-icon" style="color:#6ee7b7;">${icon('checkCircle', 13)} Prévia gerada (${reports.length} polo(s)${withImages.length > 0 ? ' • imagem PNG pronta' : ''})</span>`;
     if (outEl) {
       if (texts) {
         outEl.style.display = 'block';
@@ -395,7 +398,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       const badgeColor = entry.mode === 'ENVIO' ? '#10b981' : '#38bdf8';
       const excludedHtml = Array.isArray(entry.excluded) && entry.excluded.length > 0
         ? `<div style="margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); font-size:11.5px; color:#fca5a5;">
-             <strong>🚫 Desconsideradas da Emergência:</strong> ${entry.excluded.map((x) => escapeHtml(x)).join(' • ')}
+             <strong class="heading-with-icon">${icon('ban', 13)} Desconsideradas da Emergência:</strong> ${entry.excluded.map((x) => escapeHtml(x)).join(' • ')}
            </div>`
         : '';
 
@@ -405,8 +408,8 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         const exCount = (b.extras || []).length;
         return `
           <div style="margin-top:8px; padding:8px 10px; border-radius:8px; background:rgba(15,23,42,0.55); border:1px solid var(--border);">
-            <div style="font-weight:700; font-size:12.5px; margin-bottom:5px; color:#e2e8f0;">
-              📍 ${escapeHtml(b.baseName)} <span style="font-weight:500; color:#94a3b8;">(Total: ${epCount + etCount + exCount} | Emg. Próp: ${epCount} | Emg. Parc: ${etCount} | Extras: ${exCount})</span>
+            <div style="font-weight:700; font-size:12.5px; margin-bottom:5px; color:#e2e8f0;" class="heading-with-icon">
+              ${icon('mapPin', 13)} ${escapeHtml(b.baseName)} <span style="font-weight:500; color:#94a3b8;">(Total: ${epCount + etCount + exCount} | Emg. Próp: ${epCount} | Emg. Parc: ${etCount} | Extras: ${exCount})</span>
             </div>
             <div style="font-size:11.5px; margin-bottom:3px;">
               <span style="color:#34d399; font-weight:700;">Emg. Próp. (${epCount}):</span>
@@ -433,7 +436,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             </span>
             <span style="display:flex; align-items:center; gap:8px;">
               <span class="sub-hint">${escapeHtml(entry.generatedAtLabel || '')} ${entry.status ? `• ${escapeHtml(entry.status)}` : ''}</span>
-              <button type="button" class="btn btn-secondary btn-sm btn-copy-shift-audit" data-audit-idx="${idx}" style="padding:2px 8px; font-size:11px;">📋 Copiar</button>
+              <button type="button" class="btn-secondary btn-sm btn-copy-shift-audit" data-audit-idx="${idx}" style="padding:3px 9px; font-size:11px;">${icon('copy', 12)} Copiar</button>
             </span>
           </summary>
           <div style="user-select: text; -webkit-user-select: text; cursor: text;">
@@ -462,9 +465,9 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             document.execCommand('copy');
             document.body.removeChild(ta);
           }
-          const orig = btn.textContent;
-          btn.textContent = '✅ Copiado!';
-          setTimeout(() => { btn.textContent = orig; }, 1600);
+          const orig = btn.innerHTML;
+          btn.innerHTML = `${icon('check', 12)} Copiado!`;
+          setTimeout(() => { btn.innerHTML = orig; }, 1600);
         } catch (_) {}
       });
     });
@@ -480,21 +483,21 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   async function runSendNowForSlot(idx, btn) {
     await saveShiftReportConfig(true);
     const sched = localSchedules[idx];
-    const orig = btn.textContent;
+    const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = '⏳';
+    btn.innerHTML = `${icon('loader', 14, 'spin')} Enviando`;
     try {
       const res = await ipcRenderer.invoke('shift-report-send-now', { schedule: sched, polos: getSelectedPolos() });
       const statusEl = document.getElementById('shiftPreviewStatus');
       if (res && res.ok) {
-        if (statusEl) statusEl.textContent = `✅ Enviado com sucesso para ${res.results.length} polo(s)!`;
+        if (statusEl) statusEl.innerHTML = `<span class="heading-with-icon" style="color:#6ee7b7;">${icon('checkCircle', 13)} Enviado com sucesso para ${res.results.length} polo(s)!</span>`;
       } else {
         const err = (res && res.error) || (res?.results?.find((r) => !r.ok)?.error) || 'Falha no envio';
-        if (statusEl) statusEl.textContent = `⚠️ ${err}`;
+        if (statusEl) statusEl.innerHTML = `<span class="heading-with-icon" style="color:#fcd34d;">${icon('alert', 13)} ${escapeHtml(err)}</span>`;
       }
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.innerHTML = orig;
       await refreshAuditLog();
     }
   }

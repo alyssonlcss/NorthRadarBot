@@ -5,15 +5,17 @@
  * no painel da Regra 9 (Equipes em Turno).
  */
 
+const { icon } = require('./uiIcons');
+
 function buildDynamicModeHtml() {
   return `
     <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
         <div>
-          <h4 style="margin: 0 0 2px 0;">⚡ Envio Dinâmico por Índice Global (Contingência)</h4>
+          <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('zap', 15)} Envio Dinâmico por Índice Global (Contingência)</h4>
           <span class="sub-hint">Índice Global = Incidências ativas sem data fim ÷ Total de equipes em turno (Emergenciais + Extras), somando todos os polos monitorados. Os horários fixos continuam ativos.</span>
         </div>
-        <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">🔄 Calcular Índice Agora</button>
+        <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
       </div>
 
       <div style="margin-bottom: 10px;">
@@ -108,9 +110,9 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
   if (!btn) return;
   btn.addEventListener('click', async () => {
     const box = document.getElementById('shiftDynamicStatusBox');
-    const orig = btn.textContent;
+    const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = '⏳ Calculando...';
+    btn.innerHTML = `${icon('loader', 14, 'spin')} Calculando...`;
     if (box) box.innerHTML = '<span class="sub-hint">Consultando incidências ativas e equipes em turno...</span>';
     try {
       await saveShiftReportConfig(true);
@@ -121,11 +123,11 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
       if (res && res.ok) {
         renderDynamicStatus(res.status, escapeHtml);
       } else if (box) {
-        box.innerHTML = `<span style="color:#fca5a5;">❌ ${escapeHtml((res && res.error) || 'Falha ao calcular índice')}</span>`;
+        box.innerHTML = `<span class="heading-with-icon" style="color:#fda4af;">${icon('xCircle', 14)} ${escapeHtml((res && res.error) || 'Falha ao calcular índice')}</span>`;
       }
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.innerHTML = orig;
     }
   });
 }

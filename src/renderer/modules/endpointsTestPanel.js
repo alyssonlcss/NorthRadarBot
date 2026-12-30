@@ -1,18 +1,22 @@
+const { icon } = require('./uiIcons');
+
 const ENDPOINT_DEFINITIONS = [
   {
     source: 'auth',
-    title: '🔑 1. Autenticação Openview (Token JWT)',
+    iconName: 'key',
+    title: '1. Autenticação Openview (Token JWT)',
     defaultUrl: 'OpenviewAuthClient.getToken()',
     meta: 'Clique em "Enviar Request" para testar o token corporativo.',
-    searchPlaceholder: '🔍 Pesquisar no retorno...',
+    searchPlaceholder: 'Pesquisar no retorno...',
     paramsHtml: ''
   },
   {
     source: 'openview',
-    title: '📡 2. Openview DAPI — Incidências',
+    iconName: 'radar',
+    title: '2. Openview DAPI — Incidências',
     defaultUrl: 'GET /incidencias/consultar?polos=...',
     meta: 'Consulta incidências ativas/programadas do polo selecionado.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (ordem, alimentador, base, equipe...)',
+    searchPlaceholder: 'Pesquisar no retorno (ordem, alimentador, base, equipe...)',
     paramsHtml: `
       <div class="endpoint-card-params">
         <select id="epParam_openview_polo" class="form-input" style="max-width: 170px;">
@@ -20,39 +24,43 @@ const ENDPOINT_DEFINITIONS = [
           <option value="DECEN">Polo: DECEN</option>
           <option value="DNORT">Polo: DNORT</option>
         </select>
-        <input type="text" id="epParam_openview_ordem" class="form-input ep-enter-run" data-source="openview" placeholder="Filtrar por nº da incidência (opcional, ex: 0042586299)" />
+        <input type="text" id="epParam_openview_ordem" class="form-input ep-enter-run" data-source="openview" placeholder="Filtrar por nº da incidência (opcional, ex: 0000000001)" />
       </div>`
   },
   {
     source: 'eb_vehicles',
-    title: '🚚 3. EquipesBrCE — Viaturas (/cached)',
+    iconName: 'truck',
+    title: '3. EquipesBrCE — Viaturas (/cached)',
     defaultUrl: 'GET /api/teams/vehicles/cached',
     meta: 'Retorna viaturas ativas em cache no EquipesBrCE.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (equipe, filial, placa, técnico...)',
+    searchPlaceholder: 'Pesquisar no retorno (equipe, filial, placa, técnico...)',
     paramsHtml: ''
   },
   {
     source: 'eb_incidents',
-    title: '📋 4. EquipesBrCE — Incidentes (/incidents)',
+    iconName: 'clipboard',
+    title: '4. EquipesBrCE — Incidentes (/incidents)',
     defaultUrl: 'GET /api/incidents',
     meta: 'Retorna incidentes emergenciais e CREWS vinculadas no EquipesBrCE.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (ordem, equipe, status...)',
+    searchPlaceholder: 'Pesquisar no retorno (ordem, equipe, status...)',
     paramsHtml: ''
   },
   {
     source: 'eb_extras',
-    title: '🧩 5. EquipesBrCE — Extras (/incidents/extras)',
+    iconName: 'layers',
+    title: '5. EquipesBrCE — Extras (/incidents/extras)',
     defaultUrl: 'GET /api/incidents/extras',
     meta: 'Retorna incidências extras (não emergenciais: DTs, anomalias, programadas) e CREWS.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (ordem, equipe, tipo, status...)',
+    searchPlaceholder: 'Pesquisar no retorno (ordem, equipe, tipo, status...)',
     paramsHtml: ''
   },
   {
     source: 'eb_team_info',
-    title: '👷 6. EquipesBrCE — Detalhe da Equipe (/info/:equipe)',
+    iconName: 'user',
+    title: '6. EquipesBrCE — Detalhe da Equipe (/info/:equipe)',
     defaultUrl: 'GET /api/teams/info/{equipe}',
     meta: 'Consulta manual individual (não usada em lote no ciclo). Informe a equipe e clique em Enviar.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (ordem, filial, horário...)',
+    searchPlaceholder: 'Pesquisar no retorno (ordem, filial, horário...)',
     paramsHtml: `
       <div class="endpoint-card-params">
         <input type="text" id="epParam_eb_team_info_equipe" class="form-input ep-enter-run" data-source="eb_team_info" placeholder="Parâmetro obrigatório: Nome da Equipe (ex: EQP-CO-01A)" />
@@ -60,21 +68,23 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'sde',
-    title: '⚡ 7. SDE — Detalhe &amp; Manobras (SAC_Detalhe_Inci.asp)',
+    iconName: 'zap',
+    title: '7. SDE — Detalhe &amp; Manobras (SAC_Detalhe_Inci.asp)',
     defaultUrl: 'GET SAC_Detalhe_Inci.asp?referencia={ordem}',
     meta: 'Informe a referência SDE acima e clique em "Enviar Request" (ou pressione Enter).',
-    searchPlaceholder: '🔍 Pesquisar no retorno (manobra, elemento, causa...)',
+    searchPlaceholder: 'Pesquisar no retorno (manobra, elemento, causa...)',
     paramsHtml: `
       <div class="endpoint-card-params">
-        <input type="text" id="epParam_sde_ordem" class="form-input ep-enter-run" data-source="sde" placeholder="Parâmetro obrigatório: Nº da Incidência ou Ref. SDE (ex: 0042586299)" />
+        <input type="text" id="epParam_sde_ordem" class="form-input ep-enter-run" data-source="sde" placeholder="Parâmetro obrigatório: Nº da Incidência ou Ref. SDE (ex: 0000000001)" />
       </div>`
   },
   {
     source: 'eb_merged',
-    title: '🔗 8. EquipesBrCE — equipesIncidencias (Merge 3 Métodos)',
+    iconName: 'link',
+    title: '8. EquipesBrCE — equipesIncidencias (Merge 3 Métodos)',
     defaultUrl: 'EquipesBrCeClient.getEquipesIncidencias(polos)',
     meta: 'Padrão NorthRadar: mescla /cached + /incidents + /incidents/extras em 1 request por método.',
-    searchPlaceholder: '🔍 Pesquisar no retorno (equipe, ordem, filial...)',
+    searchPlaceholder: 'Pesquisar no retorno (equipe, ordem, filial...)',
     paramsHtml: `
       <div class="endpoint-card-params">
         <select id="epParam_eb_merged_polo" class="form-input" style="max-width: 240px;">
@@ -87,10 +97,11 @@ const ENDPOINT_DEFINITIONS = [
   },
   {
     source: 'm300',
-    title: '📊 9. Produtividade M300 — Equipes + ordens[] (Spotfire)',
+    iconName: 'barChart',
+    title: '9. Produtividade M300 — Equipes + ordens[] (Spotfire)',
     defaultUrl: 'SpotfireScraper.getEquipesComOrdens({ forceRefresh: true })',
     meta: 'Mescla Painel Acompanhamento + Deslocamentos por "Equipe" adicionando ordens[] em cada equipe (método usado nas regras).',
-    searchPlaceholder: '🔍 Pesquisar (equipe, ordem, Base DAP, Status Desloc, Em Trabalho...)',
+    searchPlaceholder: 'Pesquisar (equipe, ordem, Base DAP, Status Desloc, Em Trabalho...)',
     paramsHtml: ''
   }
 ];
@@ -106,13 +117,13 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       <div class="endpoint-card" data-source="${ep.source}">
         <div class="endpoint-card-header">
           <div>
-            <h4>${ep.title}</h4>
+            <h4 class="heading-with-icon">${icon(ep.iconName, 14)} ${ep.title}</h4>
             <span class="sub-hint" id="epUrl_${ep.source}">${ep.defaultUrl}</span>
           </div>
           <div class="endpoint-actions">
             <span class="endpoint-status-pill idle" id="epStatus_${ep.source}">Aguardando</span>
-            <button type="button" class="btn-action btn-run-endpoint" data-source="${ep.source}">▶ Enviar Request</button>
-            <button type="button" class="btn-action btn-copy-endpoint" data-source="${ep.source}" title="Copiar retorno JSON">📋</button>
+            <button type="button" class="btn-action btn-run-endpoint" data-source="${ep.source}">${icon('play', 12)} Enviar</button>
+            <button type="button" class="btn-secondary btn-icon-only btn-copy-endpoint" data-source="${ep.source}" title="Copiar retorno JSON">${icon('copy', 13)}</button>
           </div>
         </div>
         ${ep.paramsHtml}
@@ -235,7 +246,7 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
 
     if (statusEl) {
       statusEl.className = 'endpoint-status-pill loading';
-      statusEl.textContent = '⏳ Enviando...';
+      statusEl.innerHTML = `${icon('loader', 11, 'spin')} Enviando...`;
     }
     if (runBtn) runBtn.disabled = true;
 
@@ -249,14 +260,14 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       if (statusEl) {
         statusEl.className = `endpoint-status-pill ${res.ok ? 'ok' : 'err'}`;
         const codeLabel = res.statusCode > 0 ? `${res.statusCode} ${res.statusText || ''}`.trim() : (res.statusText || (res.ok ? 'OK' : 'ERRO'));
-        statusEl.textContent = `${res.ok ? '✅' : '❌'} ${codeLabel} (${res.elapsedMs}ms)`;
+        statusEl.innerHTML = `${icon(res.ok ? 'checkCircle' : 'xCircle', 12)} ${escapeHtml(codeLabel)} (${res.elapsedMs}ms)`;
       }
       if (metaEl) metaEl.textContent = res.summary || (res.ok ? 'Requisição concluída.' : (res.error || 'Falha na requisição.'));
       renderEndpointOutput(sourceKey);
     } catch (err) {
       if (statusEl) {
         statusEl.className = 'endpoint-status-pill err';
-        statusEl.textContent = '❌ ERRO';
+        statusEl.innerHTML = `${icon('xCircle', 12)} ERRO`;
       }
       if (metaEl) metaEl.textContent = `Falha: ${err.message}`;
       if (outEl) outEl.textContent = JSON.stringify({ error: err.message }, null, 2);
@@ -307,17 +318,17 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      const orig = btn.textContent;
-      btn.textContent = '✅';
-      setTimeout(() => { btn.textContent = orig; }, 1500);
+      const orig = btn.innerHTML;
+      btn.innerHTML = icon('check', 13);
+      setTimeout(() => { btn.innerHTML = orig; }, 1500);
     });
   });
 
   const btnTestAllEndpoints = document.getElementById('btnTestAllEndpoints');
   if (btnTestAllEndpoints) {
     btnTestAllEndpoints.addEventListener('click', async () => {
-      const orig = btnTestAllEndpoints.textContent;
-      btnTestAllEndpoints.textContent = '⏳ Testando fontes...';
+      const orig = btnTestAllEndpoints.innerHTML;
+      btnTestAllEndpoints.innerHTML = `${icon('loader', 14, 'spin')} Testando fontes...`;
       btnTestAllEndpoints.disabled = true;
       try {
         const equipe = (document.getElementById('epParam_eb_team_info_equipe')?.value || document.getElementById('testParamEquipe')?.value || '').trim();
@@ -327,7 +338,7 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
         if (ordem) sourcesToRun.push('sde');
         await Promise.all(sourcesToRun.map((s) => runEndpointTest(s)));
       } finally {
-        btnTestAllEndpoints.textContent = orig;
+        btnTestAllEndpoints.innerHTML = orig;
         btnTestAllEndpoints.disabled = false;
       }
     });

@@ -1,3 +1,5 @@
+const { icon } = require('./uiIcons');
+
 function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
   let editingRouteIndex = null;
   let isRuleBaseTableRendered = false;
@@ -19,7 +21,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     if (inpGrp) inpGrp.value = '';
     if (inpMen) inpMen.value = '';
     if (btnAdd) {
-      btnAdd.textContent = '+ Adicionar Regra';
+      btnAdd.innerHTML = `${icon('plus', 14)} Adicionar Regra`;
       btnAdd.style.backgroundColor = '';
     }
     if (btnCancel) btnCancel.style.display = 'none';
@@ -114,7 +116,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     const labelEl = document.getElementById('polosDropdownLabel');
     if (!labelEl) return;
     const selected = getSelectedPolosList();
-    const namesMap = { ATLANTICO: '🌊 ATLÂNTICO', DECEN: '🏙️ DECEN', DNORT: '🌲 DNORT' };
+    const namesMap = { ATLANTICO: 'ATLÂNTICO', DECEN: 'DECEN', DNORT: 'DNORT' };
     if (selected.length === 0) labelEl.textContent = 'Selecione os polos...';
     else if (selected.length === 3) labelEl.textContent = 'Todos os Polos (ATLÂNTICO, DECEN, DNORT)';
     else labelEl.textContent = selected.map((p) => namesMap[p] || p).join(', ');
@@ -177,7 +179,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
       const rowsHtml = [];
       for (const poloGroup of filteredPolos) {
         const poloName = poloGroup.polo || 'POLO';
-        rowsHtml.push(`<tr class="polo-group-row"><td colspan="2"><strong>🌐 POLO ${escapeHtml(poloName)}</strong></td></tr>`);
+        rowsHtml.push(`<tr class="polo-group-row"><td colspan="2"><strong class="heading-with-icon">${icon('globe', 13)} POLO ${escapeHtml(poloName)}</strong></td></tr>`);
         for (const baseObj of (poloGroup.bases || [])) {
           const baseName = baseObj.name;
           const alimCount = baseObj.alimentadoresCount || 0;
@@ -209,16 +211,16 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
       selectedPolos.includes(String(pg.polo || '').trim().toUpperCase())
     );
     const poloLabels = {
-      ATLANTICO: '🌊 Polo Atlântico',
-      DECEN: '🏙️ Polo Centro-Norte (DECEN)',
-      DNORT: '🌲 Polo Norte (DNORT)'
+      ATLANTICO: 'Polo Atlântico',
+      DECEN: 'Polo Centro-Norte (DECEN)',
+      DNORT: 'Polo Norte (DNORT)'
     };
 
     let html = '<option value="TODAS">Todas as Bases</option>';
     const availableBases = new Set(['TODAS']);
     for (const poloGroup of filteredPolos) {
       const poloKey = String(poloGroup.polo || '').trim().toUpperCase();
-      html += `<optgroup label="${escapeHtml(poloLabels[poloKey] || `🌐 Polo ${poloGroup.polo}`)}">`;
+      html += `<optgroup label="${escapeHtml(poloLabels[poloKey] || `Polo ${poloGroup.polo}`)}">`;
       for (const baseObj of (poloGroup.bases || [])) {
         availableBases.add(baseObj.name);
         html += `<option value="${escapeHtml(baseObj.name)}">${escapeHtml(baseObj.name)}</option>`;
@@ -248,8 +250,10 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
           <td>${escapeHtml(r.groupName || 'Grupo Padrão')}</td>
           <td>${escapeHtml(r.mentions || 'Nenhum')}</td>
           <td style="white-space: nowrap; text-align: center;">
-            <button type="button" class="btn-action" style="color:#3b82f6; margin-right:6px;" onclick="editRoute(${idx})" title="Editar Regra">✏️</button>
-            <button type="button" class="btn-action" style="color:#ef4444;" onclick="deleteRoute(${idx})" title="Excluir Regra">✕</button>
+            <div class="shift-slot-actions" style="justify-content: center;">
+              <button type="button" class="btn-secondary btn-icon-only" onclick="editRoute(${idx})" title="Editar Regra">${icon('edit', 14)}</button>
+              <button type="button" class="btn-danger btn-icon-only" onclick="deleteRoute(${idx})" title="Excluir Regra">${icon('trash', 14)}</button>
+            </div>
           </td>
         </tr>
       `;
@@ -297,9 +301,9 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     if (showFeedback) {
       const btn = document.getElementById('btnSavePolos');
       if (btn) {
-        const orig = btn.textContent;
-        btn.textContent = '✅ Salvo!';
-        setTimeout(() => { btn.textContent = orig; }, 2000);
+        const orig = btn.innerHTML;
+        btn.innerHTML = `${icon('check', 14)} Salvo!`;
+        setTimeout(() => { btn.innerHTML = orig; }, 2000);
       }
     }
     renderMetrics();
@@ -324,9 +328,9 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     await ipcRenderer.invoke('save-config', state.currentConfig);
     state.userHasUnsavedEdits = false;
     if (triggerBtn) {
-      const origText = triggerBtn.textContent;
-      triggerBtn.textContent = '✅ Salvo!';
-      setTimeout(() => { triggerBtn.textContent = origText; }, 2000);
+      const origHtml = triggerBtn.innerHTML;
+      triggerBtn.innerHTML = `${icon('check', 14)} Salvo!`;
+      setTimeout(() => { triggerBtn.innerHTML = origHtml; }, 2000);
     }
   }
 
@@ -445,7 +449,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
     document.getElementById('inputRouteMentions').value = r.mentions || '';
 
     const btnAdd = document.getElementById('btnAddRoute');
-    btnAdd.textContent = '💾 Atualizar Regra';
+    btnAdd.innerHTML = `${icon('save', 14)} Atualizar Regra`;
     btnAdd.style.backgroundColor = '#10b981';
     const btnCancel = document.getElementById('btnCancelEditRoute');
     if (btnCancel) btnCancel.style.display = 'block';

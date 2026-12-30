@@ -4,6 +4,7 @@ const { initCriticalPanel } = require('./modules/criticalPanel');
 const { initRoutingPanel } = require('./modules/routingPanel');
 const { initShiftReportPanel } = require('./modules/shiftReportPanel');
 const { initSourcesConfigPanel } = require('./modules/sourcesConfigPanel');
+const { icon, hydrateStaticIcons } = require('./modules/uiIcons');
 
 const state = {
   currentConfig: {},
@@ -27,6 +28,7 @@ function escapeHtml(text) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  hydrateStaticIcons();
   setupTabs();
   routingCtrl = initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics });
   shiftReportCtrl = initShiftReportPanel({ ipcRenderer, state, escapeHtml });
@@ -70,13 +72,13 @@ function setupCoreListeners() {
 
   document.getElementById('btnRunNow')?.addEventListener('click', async () => {
     const btn = document.getElementById('btnRunNow');
-    btn.textContent = '⏳ Executando...';
+    btn.innerHTML = `${icon('loader', 14, 'spin')} Executando...`;
     btn.disabled = true;
     try {
       await ipcRenderer.invoke('trigger-cycle-now');
     } finally {
       setTimeout(() => {
-        btn.textContent = '⚡ Varredura Agora';
+        btn.innerHTML = `${icon('zap', 14)} Varredura Agora`;
         btn.disabled = false;
         refreshState();
       }, 2000);
@@ -85,12 +87,12 @@ function setupCoreListeners() {
 
   const btnDisconnectWa = document.getElementById('btnDisconnectWa');
   btnDisconnectWa?.addEventListener('click', async () => {
-    btnDisconnectWa.textContent = '⏳ Desconectando...';
+    btnDisconnectWa.innerHTML = `${icon('loader', 14, 'spin')} Desconectando...`;
     btnDisconnectWa.disabled = true;
     try {
       await ipcRenderer.invoke('disconnect-whatsapp');
     } finally {
-      btnDisconnectWa.textContent = '🔌 Desconectar';
+      btnDisconnectWa.innerHTML = `${icon('plug', 14)} Desconectar`;
       btnDisconnectWa.disabled = false;
       await refreshState();
     }
@@ -98,12 +100,12 @@ function setupCoreListeners() {
 
   const btnReconnectWa = document.getElementById('btnReconnectWa');
   btnReconnectWa?.addEventListener('click', async () => {
-    btnReconnectWa.textContent = '⏳ Reconectando...';
+    btnReconnectWa.innerHTML = `${icon('loader', 14, 'spin')} Reconectando...`;
     btnReconnectWa.disabled = true;
     try {
       await ipcRenderer.invoke('reconnect-whatsapp');
     } finally {
-      btnReconnectWa.textContent = '🔄 Reconectar';
+      btnReconnectWa.innerHTML = `${icon('refresh', 14)} Reconectar`;
       btnReconnectWa.disabled = false;
       await refreshState();
     }
@@ -127,9 +129,9 @@ function setupCoreListeners() {
       document.execCommand('copy');
       document.body.removeChild(ta);
     }
-    const orig = btnCopyLogs.textContent;
-    btnCopyLogs.textContent = '✅ Copiado com Sucesso!';
-    setTimeout(() => { btnCopyLogs.textContent = orig; }, 2000);
+    const orig = btnCopyLogs.innerHTML;
+    btnCopyLogs.innerHTML = `${icon('check', 14)} Copiado com Sucesso!`;
+    setTimeout(() => { btnCopyLogs.innerHTML = orig; }, 2000);
   });
 
   document.getElementById('btnClearLogs')?.addEventListener('click', async () => {
@@ -245,7 +247,7 @@ function updateWhatsAppStatus(status, qr) {
     if (qrImg) qrImg.style.display = 'none';
     if (qrPlaceholder) {
       qrPlaceholder.style.display = 'block';
-      qrPlaceholder.innerHTML = '<span>⏳ Carregando sessão do WhatsApp Web...</span>';
+      qrPlaceholder.innerHTML = `<span class="heading-with-icon">${icon('loader', 16, 'spin')} Carregando sessão do WhatsApp Web...</span>`;
     }
   }
 }
@@ -280,7 +282,7 @@ function showQrDisconnected() {
   if (qrImg) qrImg.style.display = 'none';
   if (qrPlaceholder) {
     qrPlaceholder.style.display = 'block';
-    qrPlaceholder.innerHTML = '<span>🔌 WhatsApp Desconectado</span><p style="font-size: 11.5px; color: #64748b; margin-top: 6px;">Clique em "Reconectar" para iniciar uma nova sessão.</p>';
+    qrPlaceholder.innerHTML = `<span class="heading-with-icon">${icon('plug', 16)} WhatsApp Desconectado</span><p style="font-size: 11.5px; color: #64748b; margin-top: 6px;">Clique em "Reconectar" para iniciar uma nova sessão.</p>`;
   }
 }
 

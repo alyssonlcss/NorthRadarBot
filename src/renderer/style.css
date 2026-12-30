@@ -540,3 +540,51 @@ select.form-input {
   grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 16px;
 }
+
+/* Ícones SVG e ações padronizadas */
+.ui-icon {
+  display: inline-block;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+}
+
+.ui-icon.spin {
+  animation: uiSpin 1s linear infinite;
+}
+
+@keyframes uiSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.heading-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shift-slot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.shift-slot-actions button {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 11.5px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.shift-slot-actions .btn-icon-only,
+.btn-icon-only {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}

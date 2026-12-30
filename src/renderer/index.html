@@ -12,7 +12,7 @@
     <!-- Top Header -->
     <header class="app-header">
       <div class="app-branding">
-        <span class="app-logo">📡</span>
+        <span class="app-logo"><i data-icon="radar" data-size="20"></i></span>
         <div>
           <h1 class="app-title">NorthRadarBot</h1>
           <span class="app-subtitle">Serviço Autônomo de Notificações WhatsApp — 24/7</span>
@@ -28,17 +28,17 @@
           <span class="status-dot" id="waStatusDot"></span>
           <span id="waStatusText">WhatsApp: Verificando...</span>
         </div>
-        <button type="button" class="btn-action" id="btnRunNow" title="Executar varredura das regras imediatamente">⚡ Varredura Agora</button>
+        <button type="button" class="btn-action" id="btnRunNow" title="Executar varredura das regras imediatamente"><i data-icon="zap" data-size="14"></i> Varredura Agora</button>
       </div>
     </header>
 
     <!-- Navigation Tabs -->
     <nav class="app-nav">
-      <button type="button" class="nav-tab active" data-tab="monitoring">📊 Monitoramento & Histórico</button>
-      <button type="button" class="nav-tab" data-tab="critical">🚨 Incidências Críticas <span class="badge-count" id="navCriticalBadge" style="margin-left: 6px;">0</span></button>
-      <button type="button" class="nav-tab" data-tab="whatsapp">💬 WhatsApp Web & QR Code</button>
-      <button type="button" class="nav-tab" data-tab="routing">⚙️ Regras & Roteamento por Base</button>
-      <button type="button" class="nav-tab" data-tab="logs">📜 Logs | Tests</button>
+      <button type="button" class="nav-tab active" data-tab="monitoring"><i data-icon="barChart" data-size="15"></i> Monitoramento &amp; Histórico</button>
+      <button type="button" class="nav-tab" data-tab="critical"><i data-icon="alert" data-size="15"></i> Incidências Críticas <span class="badge-count" id="navCriticalBadge" style="margin-left: 6px;">0</span></button>
+      <button type="button" class="nav-tab" data-tab="whatsapp"><i data-icon="message" data-size="15"></i> WhatsApp Web &amp; QR Code</button>
+      <button type="button" class="nav-tab" data-tab="routing"><i data-icon="sliders" data-size="15"></i> Regras &amp; Roteamento por Base</button>
+      <button type="button" class="nav-tab" data-tab="logs"><i data-icon="terminal" data-size="15"></i> Logs | Tests</button>
     </nav>
 
     <!-- Main Content Views -->
@@ -47,21 +47,21 @@
       <section class="tab-view active" id="view-monitoring">
         <div class="metrics-grid">
           <div class="metric-card">
-            <span class="metric-icon">🚨</span>
+            <span class="metric-icon"><i data-icon="alert" data-size="20"></i></span>
             <div class="metric-data">
               <span class="metric-val" id="metricAlertsToday">0</span>
               <span class="metric-lbl">Alertas Disparados Hoje</span>
             </div>
           </div>
           <div class="metric-card">
-            <span class="metric-icon">⏱️</span>
+            <span class="metric-icon"><i data-icon="clock" data-size="20"></i></span>
             <div class="metric-data">
               <span class="metric-val" id="metricCycleMins">3 min</span>
               <span class="metric-lbl">Intervalo de Varredura</span>
             </div>
           </div>
           <div class="metric-card">
-            <span class="metric-icon">🌐</span>
+            <span class="metric-icon"><i data-icon="globe" data-size="20"></i></span>
             <div class="metric-data">
               <span class="metric-val" id="metricPolos">ATLANTICO, DNORT</span>
               <span class="metric-lbl">Polos Monitorados</span>
@@ -102,10 +102,10 @@
           <div class="section-card">
             <div class="section-card-header">
               <div>
-                <h3>🚨 Configuração de Apuração — Incidências Críticas</h3>
+                <h3 class="heading-with-icon"><i data-icon="alert" data-size="16"></i> Configuração de Apuração — Incidências Críticas</h3>
                 <span class="sub-hint">ACTIVO + CHI &ge; 800 + Duração &ge; 8h + &ge; 100 clientes + 1ª Equipe com 4 etapas</span>
               </div>
-              <button type="button" class="btn-primary" id="btnSaveCriticalConfig">💾 Salvar</button>
+              <button type="button" class="btn-primary" id="btnSaveCriticalConfig"><i data-icon="save" data-size="14"></i> Salvar</button>
             </div>
 
             <div class="critical-config-grid">
@@ -137,7 +137,7 @@
           <div class="section-card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div class="section-card-header">
               <div>
-                <h3>🔍 Inspeção SDE Sob Demanda</h3>
+                <h3 class="heading-with-icon"><i data-icon="search" data-size="16"></i> Inspeção SDE Sob Demanda</h3>
                 <span class="sub-hint">Extraia manobras ANEEL (&ge; 3m), FEC, Maior CHI e gere a prévia de qualquer referência no <code>SAC_Detalhe_Inci.asp</code></span>
               </div>
             </div>
@@ -146,7 +146,7 @@
                 <label class="field-label" for="inputInspectSdeRef">Número da Incidência ou Referência SDE</label>
                 <input type="text" id="inputInspectSdeRef" class="form-input" style="width: 100%;" placeholder="Ex: 0000000001 ou REF00000001" />
               </div>
-              <button type="button" class="btn-action" id="btnInspectSde" style="width: 100%; padding: 10px 14px;">⚡ Extrair SDE &amp; Gerar Prévia</button>
+              <button type="button" class="btn-action" id="btnInspectSde" style="width: 100%; padding: 10px 14px;"><i data-icon="zap" data-size="14"></i> Extrair SDE &amp; Gerar Prévia</button>
             </div>
           </div>
         </div>
@@ -155,7 +155,7 @@
         <div class="section-card" style="margin-top: 18px;">
           <div class="section-card-header">
             <div>
-              <h3>📋 Incidências Críticas para Coleta de Informações</h3>
+              <h3 class="heading-with-icon"><i data-icon="clipboard" data-size="16"></i> Incidências Críticas para Coleta de Informações</h3>
               <span class="sub-hint">Auditoria de gaps das equipes, manobras ANEEL (&ge; 3 min) e prévia editável para envio à Supervisão</span>
             </div>
             <span class="badge-count" id="criticalListCount">0 incidências</span>
@@ -173,18 +173,18 @@
           <div class="qr-panel">
             <div class="qr-box" id="qrContainer">
               <div class="qr-placeholder" id="qrPlaceholder">
-                <span>⏳ Carregando sessão do WhatsApp Web...</span>
+                <span class="heading-with-icon"><i data-icon="loader" data-size="16" class="spin"></i> Carregando sessão do WhatsApp Web...</span>
               </div>
               <img id="qrImage" class="qr-img" style="display:none;" alt="QR Code WhatsApp" />
               <div class="qr-success" id="qrSuccess" style="display:none;">
-                <span style="font-size: 48px;">✅</span>
+                <span style="color: #10b981;"><i data-icon="checkCircle" data-size="48"></i></span>
                 <h3>WhatsApp Conectado com Sucesso!</h3>
                 <p>O robô está autenticado e pronto para despachar mensagens nos grupos configurados.</p>
               </div>
             </div>
             <div class="qr-actions">
-              <button type="button" class="btn-danger" id="btnDisconnectWa">🔌 Desconectar</button>
-              <button type="button" class="btn-primary" id="btnReconnectWa">🔄 Reconectar</button>
+              <button type="button" class="btn-danger" id="btnDisconnectWa"><i data-icon="plug" data-size="14"></i> Desconectar</button>
+              <button type="button" class="btn-primary" id="btnReconnectWa"><i data-icon="refresh" data-size="14"></i> Reconectar</button>
             </div>
           </div>
 
@@ -215,49 +215,49 @@
           <!-- MENU LATERAL DE REGRAS -->
           <aside class="routing-sidebar">
             <button type="button" class="routing-nav-item active" data-rule-panel="general">
-              <span class="routing-nav-title">⚙️ Geral</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="sliders" data-size="14"></i> Geral</span>
               <span class="routing-nav-sub">Polos &amp; Grupo Padrão</span>
             </button>
 
             <div class="routing-nav-divider">Regras Operacionais</div>
 
             <button type="button" class="routing-nav-item" data-rule-panel="reincidente">
-              <span class="routing-nav-title">🔁 Regra 8</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="repeat" data-size="14"></i> Regra 8</span>
               <span class="routing-nav-sub">P.E. Reincidente</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="duracao18h">
-              <span class="routing-nav-title">⏱️ Regra 7</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="clock" data-size="14"></i> Regra 7</span>
               <span class="routing-nav-sub">Duração &ge; 18h</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="chi1000">
-              <span class="routing-nav-title">⚡ Regra 6</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="zap" data-size="14"></i> Regra 6</span>
               <span class="routing-nav-sub">CHI &ge; 1.000</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="clientes100">
-              <span class="routing-nav-title">👥 Regra 5</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="users" data-size="14"></i> Regra 5</span>
               <span class="routing-nav-sub">Clientes &ge; 100</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="previsaoExpirada">
-              <span class="routing-nav-title">📅 Regra 4</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="calendar" data-size="14"></i> Regra 4</span>
               <span class="routing-nav-sub">Previsão Expirada</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="sla2Recurso">
-              <span class="routing-nav-title">🆘 Regra 3</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="lifeBuoy" data-size="14"></i> Regra 3</span>
               <span class="routing-nav-sub">Prazo 2º Recurso</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="faltaDespacho">
-              <span class="routing-nav-title">⏳ Regra 2</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="hourglass" data-size="14"></i> Regra 2</span>
               <span class="routing-nav-sub">Inércia de Despacho</span>
             </button>
             <button type="button" class="routing-nav-item" data-rule-panel="estagnacaoEquipe">
-              <span class="routing-nav-title">🚧 Regra 1</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="pauseCircle" data-size="14"></i> Regra 1</span>
               <span class="routing-nav-sub">Estagnação de Equipe</span>
             </button>
 
             <div class="routing-nav-divider">Relatórios Agendados</div>
 
             <button type="button" class="routing-nav-item" data-rule-panel="shiftReport">
-              <span class="routing-nav-title">📋 Regra 9</span>
+              <span class="routing-nav-title heading-with-icon"><i data-icon="clipboard" data-size="14"></i> Regra 9</span>
               <span class="routing-nav-sub">Equipes em Turno</span>
             </button>
           </aside>
@@ -269,10 +269,10 @@
               <div class="section-card">
                 <div class="section-card-header">
                   <div>
-                    <h3>⚙️ Configurações Gerais — Polos &amp; Grupo Padrão</h3>
+                    <h3 class="heading-with-icon"><i data-icon="sliders" data-size="16"></i> Configurações Gerais — Polos &amp; Grupo Padrão</h3>
                     <span class="sub-hint">Defina quais polos o robô monitora e o grupo padrão (fallback) do WhatsApp</span>
                   </div>
-                  <button type="button" class="btn-primary" id="btnSavePolos">💾 Salvar Geral</button>
+                  <button type="button" class="btn-primary" id="btnSavePolos"><i data-icon="save" data-size="14"></i> Salvar Geral</button>
                 </div>
 
                 <div>
@@ -286,21 +286,21 @@
                       <label class="polos-dropdown-item">
                         <input type="checkbox" id="chkPoloAtlantico" value="ATLANTICO" />
                         <div class="polo-info">
-                          <strong>🌊 ATLÂNTICO</strong>
+                          <strong>ATLÂNTICO</strong>
                           <span class="sub-hint">Polo Metropolitano / Atlântico</span>
                         </div>
                       </label>
                       <label class="polos-dropdown-item">
                         <input type="checkbox" id="chkPoloDecen" value="DECEN" />
                         <div class="polo-info">
-                          <strong>🏙️ DECEN</strong>
+                          <strong>DECEN</strong>
                           <span class="sub-hint">Polo Centro-Norte</span>
                         </div>
                       </label>
                       <label class="polos-dropdown-item">
                         <input type="checkbox" id="chkPoloDnort" value="DNORT" />
                         <div class="polo-info">
-                          <strong>🌲 DNORT</strong>
+                          <strong>DNORT</strong>
                           <span class="sub-hint">Polo Norte</span>
                         </div>
                       </label>
@@ -309,7 +309,7 @@
                 </div>
 
                 <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
-                  <label class="field-label" for="inputCycleMinutes">⏱️ Intervalo do Ciclo de Varredura (minutos)</label>
+                  <label class="field-label heading-with-icon" for="inputCycleMinutes"><i data-icon="clock" data-size="13"></i> Intervalo do Ciclo de Varredura (minutos)</label>
                   <div class="sub-hint" style="margin-bottom: 8px;">Define de quantos em quantos minutos o robô executa uma nova varredura (padrão: 3 min)</div>
                   <div class="form-row" style="align-items: center; gap: 10px;">
                     <input type="number" id="inputCycleMinutes" class="form-input" min="1" max="60" step="1" value="3" style="max-width: 110px; text-align: center;" />
@@ -326,7 +326,7 @@
                 </div>
 
                 <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
-                  <label class="field-label">🔌 Fontes de Dados (Ativação Geral)</label>
+                  <label class="field-label heading-with-icon"><i data-icon="plug" data-size="13"></i> Fontes de Dados (Ativação Geral)</label>
                   <div class="sub-hint" style="margin-bottom: 10px;">
                     Ative ou desative cada fonte globalmente. Se uma fonte for desativada aqui, <strong>nem login será feito</strong> nela. As requisições são deduplicadas por ciclo (apenas 1 request por método da fonte, mesmo usada por várias regras).
                   </div>
@@ -339,8 +339,8 @@
             <div class="routing-panel" id="rulePanel-reincidente">
               <div class="section-card">
                 <div class="section-card-header">
-                  <div><h3>🔁 Regra 8: Ponto Elétrico Reincidente</h3><span class="sub-hint">Ocorrência reincidente com Ponto Elétrico identificado (&gt; 4 dígitos)</span></div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 8</button>
+                  <div><h3 class="heading-with-icon"><i data-icon="repeat" data-size="16"></i> Regra 8: Ponto Elétrico Reincidente</h3><span class="sub-hint">Ocorrência reincidente com Ponto Elétrico identificado (&gt; 4 dígitos)</span></div>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 8</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_reincidente" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
@@ -353,8 +353,8 @@
             <div class="routing-panel" id="rulePanel-duracao18h">
               <div class="section-card">
                 <div class="section-card-header">
-                  <div><h3>⏱️ Regra 7: Duração &ge; 18h</h3><span class="sub-hint">Ocorrências abertas há 18 horas ou mais</span></div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 7</button>
+                  <div><h3 class="heading-with-icon"><i data-icon="clock" data-size="16"></i> Regra 7: Duração &ge; 18h</h3><span class="sub-hint">Ocorrências abertas há 18 horas ou mais</span></div>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 7</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_duracao18h" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
@@ -367,8 +367,8 @@
             <div class="routing-panel" id="rulePanel-chi1000">
               <div class="section-card">
                 <div class="section-card-header">
-                  <div><h3>⚡ Regra 6: CHI &ge; 1.000</h3><span class="sub-hint">Interrupções com alto impacto em CHI</span></div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 6</button>
+                  <div><h3 class="heading-with-icon"><i data-icon="zap" data-size="16"></i> Regra 6: CHI &ge; 1.000</h3><span class="sub-hint">Interrupções com alto impacto em CHI</span></div>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 6</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_chi1000" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
@@ -381,8 +381,8 @@
             <div class="routing-panel" id="rulePanel-clientes100">
               <div class="section-card">
                 <div class="section-card-header">
-                  <div><h3>👥 Regra 5: Clientes &ge; 100</h3><span class="sub-hint">Desligamentos com 100 ou mais clientes afetados</span></div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 5</button>
+                  <div><h3 class="heading-with-icon"><i data-icon="users" data-size="16"></i> Regra 5: Clientes &ge; 100</h3><span class="sub-hint">Desligamentos com 100 ou mais clientes afetados</span></div>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 5</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div><label class="field-label">Grupo(s) ou Contato(s) no WhatsApp</label><input type="text" id="ruleGroup_clientes100" class="form-input" style="width:100%;" placeholder="Grupos ou Contatos separados por vírgula" /></div>
@@ -396,10 +396,10 @@
               <div class="section-card">
                 <div class="section-card-header">
                   <div>
-                    <h3>📅 Regra 4: Previsão Expirada (Programada)</h3>
+                    <h3 class="heading-with-icon"><i data-icon="calendar" data-size="16"></i> Regra 4: Previsão Expirada (Programada)</h3>
                     <span class="sub-hint">Serviços programados com horário estourado. A base é identificada pelo alimentador no <code>polos.json</code>.</span>
                   </div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 4</button>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 4</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div>
@@ -414,7 +414,7 @@
 
                 <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
                   <div style="margin-bottom: 10px;">
-                    <strong style="font-size: 13px;">👥 Supervisores por Base — Regra 4</strong>
+                    <strong class="heading-with-icon" style="font-size: 13px;"><i data-icon="users" data-size="14"></i> Supervisores por Base — Regra 4</strong>
                     <div class="sub-hint">Informe N supervisores separados por vírgula para cada base dos polos selecionados</div>
                   </div>
                   <div class="table-wrap">
@@ -439,10 +439,10 @@
               <div class="section-card">
                 <div class="section-card-header">
                   <div>
-                    <h3>🆘 Regra 3: Prazo Limite de 2º Recurso</h3>
+                    <h3 class="heading-with-icon"><i data-icon="lifeBuoy" data-size="16"></i> Regra 3: Prazo Limite de 2º Recurso</h3>
                     <span class="sub-hint">Apoio pendente de envio (&ge; 4h ou &gt; 5h). A base é identificada pelo alimentador no <code>polos.json</code>.</span>
                   </div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 3</button>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 3</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div>
@@ -457,7 +457,7 @@
 
                 <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
                   <div style="margin-bottom: 10px;">
-                    <strong style="font-size: 13px;">👥 Supervisores por Base — Regra 3</strong>
+                    <strong class="heading-with-icon" style="font-size: 13px;"><i data-icon="users" data-size="14"></i> Supervisores por Base — Regra 3</strong>
                     <div class="sub-hint">Informe N supervisores separados por vírgula para cada base dos polos selecionados</div>
                   </div>
                   <div class="table-wrap">
@@ -482,10 +482,10 @@
               <div class="section-card">
                 <div class="section-card-header">
                   <div>
-                    <h3>⏳ Regra 2: Inércia de Despacho</h3>
+                    <h3 class="heading-with-icon"><i data-icon="hourglass" data-size="16"></i> Regra 2: Inércia de Despacho</h3>
                     <span class="sub-hint">Ocorrência crítica há mais de 2h sem equipe atribuída</span>
                   </div>
-                  <button type="button" class="btn-primary btn-save-rule">💾 Salvar Regra 2</button>
+                  <button type="button" class="btn-primary btn-save-rule"><i data-icon="save" data-size="14"></i> Salvar Regra 2</button>
                 </div>
                 <div class="rule-fields-grid">
                   <div>
@@ -505,7 +505,7 @@
               <div class="section-card">
                 <div class="section-card-header">
                   <div>
-                    <h3>🚧 Regra 1: Estagnação de Equipe (&gt; 2h)</h3>
+                    <h3 class="heading-with-icon"><i data-icon="pauseCircle" data-size="16"></i> Regra 1: Estagnação de Equipe (&gt; 2h)</h3>
                     <span class="sub-hint">Define o grupo e supervisor por Base e Vínculo (Própria ou Parceira)</span>
                   </div>
                 </div>
@@ -547,8 +547,8 @@
                   </div>
                   <div>
                     <label>&nbsp;</label>
-                    <button type="button" class="btn-primary" id="btnAddRoute" style="width:100%;">+ Adicionar Regra</button>
-                    <button type="button" class="btn-action" id="btnCancelEditRoute" style="width:100%; margin-top:4px; display:none;">✕ Cancelar Edição</button>
+                    <button type="button" class="btn-primary" id="btnAddRoute" style="width:100%;"><i data-icon="plus" data-size="14"></i> Adicionar Regra</button>
+                    <button type="button" class="btn-secondary" id="btnCancelEditRoute" style="width:100%; margin-top:4px; display:none;"><i data-icon="x" data-size="14"></i> Cancelar Edição</button>
                   </div>
                 </div>
 
@@ -580,8 +580,8 @@
       <!-- ABA 4: LOGS | TESTS -->
       <section class="tab-view" id="view-logs">
         <div class="subtabs-bar">
-          <button type="button" class="subtab-btn active" data-log-subtab="console">📜 Logs de Execução</button>
-          <button type="button" class="subtab-btn" data-log-subtab="endpoints">🧪 Testes de Endpoints (Fontes)</button>
+          <button type="button" class="subtab-btn active heading-with-icon" data-log-subtab="console"><i data-icon="terminal" data-size="14"></i> Logs de Execução</button>
+          <button type="button" class="subtab-btn heading-with-icon" data-log-subtab="endpoints"><i data-icon="flask" data-size="14"></i> Testes de Endpoints (Fontes)</button>
         </div>
 
         <!-- SUB-ABA 4.1: LOGS EM TEMPO REAL -->
@@ -592,8 +592,8 @@
               <span class="sub-hint">Histórico completo de varredura, consultas e disparos</span>
             </div>
             <div style="display: flex; gap: 8px;">
-              <button type="button" class="btn-action" id="btnCopyLogs" title="Copiar todos os registros para a área de transferência">📋 Copiar Todos os Logs</button>
-              <button type="button" class="btn-action" id="btnClearLogs" title="Limpar visualização do console">🗑️ Limpar Tela</button>
+              <button type="button" class="btn-action" id="btnCopyLogs" title="Copiar todos os registros para a área de transferência"><i data-icon="copy" data-size="14"></i> Copiar Todos os Logs</button>
+              <button type="button" class="btn-secondary" id="btnClearLogs" title="Limpar visualização do console"><i data-icon="trash" data-size="14"></i> Limpar Tela</button>
             </div>
           </div>
           <div class="console-box" id="consoleBox">
@@ -606,10 +606,10 @@
           <div class="section-card">
             <div class="section-card-header">
               <div>
-                <h3>🧪 Testes de Endpoints — Todas as Fontes de Dados</h3>
+                <h3 class="heading-with-icon"><i data-icon="flask" data-size="16"></i> Testes de Endpoints — Todas as Fontes de Dados</h3>
                 <span class="sub-hint">Envie requisições diretamente para cada fonte (Auth, Openview DAPI, EquipesBrCE e SDE) e inspecione o retorno bruto</span>
               </div>
-              <button type="button" class="btn-primary" id="btnTestAllEndpoints">⚡ Testar Todas as Fontes</button>
+              <button type="button" class="btn-primary" id="btnTestAllEndpoints"><i data-icon="zap" data-size="14"></i> Testar Todas as Fontes</button>
             </div>
 
             <div class="endpoint-params-bar">
