@@ -260,13 +260,15 @@ function buildForecastLines(forecast) {
   return lines;
 }
 
-function formatImageCaption(report) {
+function formatImageCaption(report, options = {}) {
   if (!report) return '';
   const blocks = [];
 
-  const bases = (report.realtime && Array.isArray(report.realtime.bases)) ? report.realtime.bases : [];
-  if (bases.length > 0) {
-    blocks.push(buildExtrasLines(bases).join('\n'));
+  if (!options.omitExtrasText) {
+    const bases = (report.realtime && Array.isArray(report.realtime.bases)) ? report.realtime.bases : [];
+    if (bases.length > 0) {
+      blocks.push(buildExtrasLines(bases).join('\n'));
+    }
   }
 
   if (report.forecast) {

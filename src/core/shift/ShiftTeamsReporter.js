@@ -463,7 +463,7 @@ class ShiftTeamsReporter {
     });
     if (options.recordAudit !== false) this._pushAuditEntry(report.audit);
     report.messageText = this.formatWhatsAppMessage(report);
-    report.captionText = this.formatImageCaption(report);
+    report.captionText = this.formatImageCaption(report, { omitExtrasText: Boolean(options.includeExtrasImage) });
     if (options.includeImage !== false) {
       try {
         const rendered = await renderShiftReportPng(report);
@@ -481,7 +481,7 @@ class ShiftTeamsReporter {
   }
 
   formatWhatsAppMessage(report) { return formatWhatsAppMessage(report); }
-  formatImageCaption(report) { return formatImageCaption(report); }
+  formatImageCaption(report, options = {}) { return formatImageCaption(report, options); }
 
   async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
     const cfg = this._store.getConfig();
@@ -499,7 +499,7 @@ class ShiftTeamsReporter {
       return { ok: false, error: msg, report };
     }
 
-    const caption = report.captionText || this.formatImageCaption(report);
+    const caption = report.captionText !== undefined ? report.captionText : this.formatImageCaption(report, { omitExtrasText: includeExtrasImage });
     const poloSlug = String(report.polo || 'polo').toLowerCase();
     this._store.addLog('INFO', `📤 [Equipes em Turno] Polo ${report.polo} | imagem=${Boolean(report.imageDataUrl)} | extrasImg=${Boolean(report.extrasImageDataUrl)} | previsão=${report.forecast ? `Turno ${report.forecast.shift}` : 'nenhuma'} | legenda=${caption.length} chars`);
 

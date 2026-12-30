@@ -192,8 +192,7 @@ function buildShiftExtrasHtml(report) {
     </div>
 
     <div class="footer">
-      <span>NorthRadarBot • Monitoramento Operacional</span>
-      <span>Fonte: Tempo Real (Extras por Tipo)</span>
+      <span>NorthRadarBot • Alysson Pinheiro</span>
     </div>
   </div>
 </body>
