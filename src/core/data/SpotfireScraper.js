@@ -96,7 +96,14 @@ class SpotfireScraper {
     if (!this._browser || !this._browser.connected) return false;
     if (!this._page || this._page.isClosed()) return false;
     try {
-      const ok = await this._page.evaluate(() => !document.querySelector("input[type='password']"));
+      const ok = await this._page.evaluate(() => {
+        if (document.querySelector("input[type='password']")) return false;
+        const hasCells = Boolean(
+          document.querySelector('.sf-element-visual.sfc-graphical-table .sfc-value-cell') ||
+          document.querySelector('.sf-element-visual.sfc-table .sfc-value-cell, .sf-element-visual.sfc-table .sf-element-table-cell')
+        );
+        return hasCells;
+      });
       return Boolean(ok);
     } catch {
       return false;
@@ -265,8 +272,11 @@ class SpotfireScraper {
     this._inflight = runPromise;
     try {
       const result = await runPromise;
-      this._lastResult = result;
-      this._lastFetchedAt = Date.now();
+      const totalRows = Number(result?.table1?.rowCount || 0) + Number(result?.table2?.rowCount || 0);
+      if (totalRows > 0) {
+        this._lastResult = result;
+        this._lastFetchedAt = Date.now();
+      }
       return result;
     } finally {
       if (this._inflight === runPromise) this._inflight = null;
@@ -314,12 +324,19 @@ class SpotfireScraper {
     await page.keyboard.up('Shift').catch(() => {});
     await page.keyboard.up('Control').catch(() => {});
 
+    const t1 = exportedTables[0] || { index: 1, title: 'Tabela 1', headers: [], rowCount: 0, rows: [] };
+    const t2 = exportedTables[1] || { index: 2, title: 'Tabela 2', headers: [], rowCount: 0, rows: [] };
+    const totalRows = (Array.isArray(t1.rows) ? t1.rows.length : 0) + (Array.isArray(t2.rows) ? t2.rows.length : 0);
+    if (totalRows === 0) {
+      throw new Error('Spotfire retornou 0 linhas nas tabelas do bookmark (carregamento incompleto ou sessão expirada).');
+    }
+
     return {
       fetchedAt: new Date().toISOString(),
       reusedSession,
       tablesCount: exportedTables.length,
-      table1: exportedTables[0] || { index: 1, title: 'Tabela 1', headers: [], rowCount: 0, rows: [] },
-      table2: exportedTables[1] || { index: 2, title: 'Tabela 2', headers: [], rowCount: 0, rows: [] },
+      table1: t1,
+      table2: t2,
       tables: exportedTables
     };
   }

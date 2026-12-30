@@ -4,7 +4,7 @@ const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 const { ShiftDynamicScheduler } = require('./ShiftDynamicScheduler');
 const { isScheduleExpired } = require('./ShiftScheduleValidity');
-const { mergeOpenbtIntoBases } = require('../data/OpenbtRecursosClient');
+const { mergeOpenbtIntoBases, pruneTeamsAbsentFromOpenbt } = require('../data/OpenbtRecursosClient');
 const {
   applyNonEmergencyExclusion,
   collectTeamOrdersMap,
@@ -403,6 +403,9 @@ class ShiftTeamsReporter {
     }
     const ordersByTeam = collectTeamOrdersMap({ openviewIncidencias: openviewIncidencias || [], m300Merged, ebData });
     const removedNonEmerg = applyNonEmergencyExclusion(basesMap, { openviewIncidencias: openviewIncidencias || [], m300Merged, ordersByTeam });
+    if (useOpenbt && Array.isArray(openbtItems) && openbtItems.length > 0) {
+      removedNonEmerg.push(...pruneTeamsAbsentFromOpenbt(basesMap, openbtItems));
+    }
     if (removedNonEmerg.length > 0) this._store.addLog('INFO', `🔎 [Equipes em Turno] Desconsideradas (${polo}): ${removedNonEmerg.join(', ')}`);
 
     const basesSummary = [];

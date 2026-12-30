@@ -212,11 +212,31 @@ function mergeOpenbtIntoBases(items, { basesMap, seenTeams, m300TypeByTeam, clas
   return added;
 }
 
+function pruneTeamsAbsentFromOpenbt(basesMap, openbtItems) {
+  if (!basesMap || !Array.isArray(openbtItems) || openbtItems.length === 0) return [];
+  const activeSet = new Set(openbtItems.map((i) => String((i && i.team) || '').trim().toUpperCase()).filter(Boolean));
+  if (activeSet.size === 0) return [];
+  const removed = [];
+  for (const bucket of basesMap.values()) {
+    for (const t of [...bucket.emergencyPropria]) {
+      if (!activeSet.has(t)) { bucket.emergencyPropria.delete(t); removed.push(`${t} (Fora de turno no Painel BT)`); }
+    }
+    for (const t of [...bucket.emergencyParceira]) {
+      if (!activeSet.has(t)) { bucket.emergencyParceira.delete(t); removed.push(`${t} (Fora de turno no Painel BT)`); }
+    }
+    for (const t of [...bucket.extrasActive.keys()]) {
+      if (!activeSet.has(t)) { bucket.extrasActive.delete(t); removed.push(`${t} (Fora de turno no Painel BT)`); }
+    }
+  }
+  return removed;
+}
+
 module.exports = {
   OpenbtRecursosClient,
   extractTeamLead,
   getPoloLeadsSet,
   normalizeRecurso,
   filterRecursosByPolo,
-  mergeOpenbtIntoBases
+  mergeOpenbtIntoBases,
+  pruneTeamsAbsentFromOpenbt
 };
