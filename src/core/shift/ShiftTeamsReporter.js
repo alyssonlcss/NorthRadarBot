@@ -484,12 +484,18 @@ class ShiftTeamsReporter {
     const sr = cfg.shiftReport || {};
     const groupName = String(sr.groupName || (cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
     const mentions = String(sr.mentions || '').split(/[,;\n]+/).map((m) => m.trim().replace(/^@+/, '')).filter(Boolean);
+    const isDynamic = Boolean(scheduleItem && String(scheduleItem.id || '').startsWith('dynamic_'));
+    const auditMode = options.auditMode || (isDynamic ? 'CONTINGÊNCIA' : 'ENVIO');
 
-    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true, auditMode: 'ENVIO', recordAudit: false });
+    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true, auditMode, recordAudit: false });
 
     const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
     if (waStatus !== 'READY') {
       const msg = `WhatsApp desconectado (Status: ${waStatus}).`;
+      if (report.audit) {
+        report.audit.status = `CANCELADO (${msg})`;
+        this._pushAuditEntry(report.audit);
+      }
       this._store.addLog('WARN', `⚠️ [Equipes em Turno] Envio cancelado para Polo ${report.polo}: ${msg}`);
       return { ok: false, error: msg, report };
     }
@@ -533,6 +539,10 @@ class ShiftTeamsReporter {
     }
 
     const errMsg = (res && res.error) || 'Falha desconhecida ao enviar mensagem.';
+    if (report.audit) {
+      report.audit.status = `FALHA (${errMsg})`;
+      this._pushAuditEntry(report.audit);
+    }
     this._store.addLog('ERROR', `❌ [Equipes em Turno] Erro ao enviar Polo ${report.polo} para [${groupName}]: ${errMsg}`);
     return { ok: false, error: errMsg, report };
   }

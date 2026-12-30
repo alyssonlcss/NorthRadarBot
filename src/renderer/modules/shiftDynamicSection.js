@@ -234,10 +234,10 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
             : `<div class="heading-with-icon" style="margin-top:6px; color:#fda4af; font-weight:700;">${icon('xCircle', 13)} ${escapeHtml((res && res.error) || 'Falha no envio de teste')}</div>`;
           box.insertAdjacentHTML('beforeend', banner);
         }
-        if (typeof refreshAuditLog === 'function') await refreshAuditLog();
       } finally {
         btnTest.disabled = false;
         btnTest.innerHTML = orig;
+        if (typeof refreshAuditLog === 'function') await refreshAuditLog();
       }
     });
   }

@@ -365,7 +365,15 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     }
 
     box.innerHTML = entries.map((entry, idx) => {
-      const badgeColor = entry.mode === 'ENVIO' ? '#10b981' : '#38bdf8';
+      const statusUpper = String(entry.status || '').toUpperCase();
+      const modeUpper = String(entry.mode || '').toUpperCase();
+      const badgeColor = statusUpper.startsWith('FALHA')
+        ? '#ef4444'
+        : statusUpper.startsWith('CANCELADO')
+          ? '#f59e0b'
+          : modeUpper.includes('CONTINGÊNCIA')
+            ? '#f59e0b'
+            : modeUpper === 'ENVIO' ? '#10b981' : '#38bdf8';
       const excludedHtml = Array.isArray(entry.excluded) && entry.excluded.length > 0
         ? `<div style="margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); font-size:11.5px; color:#fca5a5;">
              <strong class="heading-with-icon">${icon('ban', 13)} Desconsideradas da Emergência:</strong> ${entry.excluded.map((x) => escapeHtml(x)).join(' • ')}
@@ -518,6 +526,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     document.addEventListener('rule-panel-opened', (ev) => {
       if (ev && ev.detail && ev.detail.panel === 'shiftReport') {
         refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml, forceRefresh: false });
+        refreshAuditLog();
       }
     });
   }
