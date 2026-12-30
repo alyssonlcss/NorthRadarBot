@@ -2,7 +2,6 @@ const fs = require('fs');
 const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
-const { renderShiftExtrasPng } = require('./ShiftExtrasTableRenderer');
 const { ShiftDynamicScheduler } = require('./ShiftDynamicScheduler');
 const {
   applyNonEmergencyExclusion,
@@ -463,15 +462,11 @@ class ShiftTeamsReporter {
     });
     if (options.recordAudit !== false) this._pushAuditEntry(report.audit);
     report.messageText = this.formatWhatsAppMessage(report);
-    report.captionText = this.formatImageCaption(report, { omitExtrasText: Boolean(options.includeExtrasImage) });
+    report.captionText = this.formatImageCaption(report);
     if (options.includeImage !== false) {
       try {
         const rendered = await renderShiftReportPng(report);
         report.imageDataUrl = rendered && rendered.dataUrl ? rendered.dataUrl : null;
-        if (options.includeExtrasImage) {
-          const renderedExtras = await renderShiftExtrasPng(report);
-          report.extrasImageDataUrl = renderedExtras && renderedExtras.dataUrl ? renderedExtras.dataUrl : null;
-        }
       } catch (err) {
         this._store.addLog('WARN', `[Equipes em Turno] Falha ao gerar imagem PNG da tabela (fallback texto): ${err.message}`);
         report.imageDataUrl = null;
@@ -481,16 +476,15 @@ class ShiftTeamsReporter {
   }
 
   formatWhatsAppMessage(report) { return formatWhatsAppMessage(report); }
-  formatImageCaption(report, options = {}) { return formatImageCaption(report, options); }
+  formatImageCaption(report) { return formatImageCaption(report); }
 
   async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
     const cfg = this._store.getConfig();
     const sr = cfg.shiftReport || {};
     const groupName = String(sr.groupName || (cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
     const mentions = String(sr.mentions || '').split(/[,;\n]+/).map((m) => m.trim().replace(/^@+/, '')).filter(Boolean);
-    const includeExtrasImage = Boolean(options.includeExtrasImage);
 
-    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true, auditMode: 'ENVIO', recordAudit: false, includeExtrasImage });
+    const report = await this.collectPoloReport(poloName, scheduleItem, { fetchM300IfStale: true, auditMode: 'ENVIO', recordAudit: false });
 
     const waStatus = this._whatsapp ? this._whatsapp.getStatus() : 'DISCONNECTED';
     if (waStatus !== 'READY') {
@@ -499,22 +493,12 @@ class ShiftTeamsReporter {
       return { ok: false, error: msg, report };
     }
 
-    const caption = report.captionText !== undefined ? report.captionText : this.formatImageCaption(report, { omitExtrasText: includeExtrasImage });
+    const caption = report.captionText !== undefined ? report.captionText : this.formatImageCaption(report);
     const poloSlug = String(report.polo || 'polo').toLowerCase();
-    this._store.addLog('INFO', `📤 [Equipes em Turno] Polo ${report.polo} | imagem=${Boolean(report.imageDataUrl)} | extrasImg=${Boolean(report.extrasImageDataUrl)} | previsão=${report.forecast ? `Turno ${report.forecast.shift}` : 'nenhuma'} | legenda=${caption.length} chars`);
+    this._store.addLog('INFO', `📤 [Equipes em Turno] Polo ${report.polo} | imagem=${Boolean(report.imageDataUrl)} | previsão=${report.forecast ? `Turno ${report.forecast.shift}` : 'nenhuma'} | legenda=${caption.length} chars`);
 
     let res = null;
-    if (includeExtrasImage && report.imageDataUrl && report.extrasImageDataUrl && typeof this._whatsapp.sendImagesMessage === 'function') {
-      try {
-        res = await this._whatsapp.sendImagesMessage(groupName, [
-          { imageBuffer: report.imageDataUrl, fileName: `equipes-turno-${poloSlug}.png` },
-          { imageBuffer: report.extrasImageDataUrl, fileName: `equipes-extras-${poloSlug}.png` }
-        ], caption, mentions);
-      } catch (imgErr) {
-        this._store.addLog('WARN', `[Equipes em Turno] Falha ao enviar 2 imagens PNG, tentando envio em texto: ${imgErr.message}`);
-        res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
-      }
-    } else if (report.imageDataUrl && typeof this._whatsapp.sendImageMessage === 'function') {
+    if (report.imageDataUrl && typeof this._whatsapp.sendImageMessage === 'function') {
       try {
         res = await this._whatsapp.sendImageMessage(groupName, report.imageDataUrl, caption, mentions, `equipes-turno-${poloSlug}.png`);
       } catch (imgErr) {

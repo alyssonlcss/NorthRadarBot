@@ -260,22 +260,9 @@ function buildForecastLines(forecast) {
   return lines;
 }
 
-function formatImageCaption(report, options = {}) {
-  if (!report) return '';
-  const blocks = [];
-
-  if (!options.omitExtrasText) {
-    const bases = (report.realtime && Array.isArray(report.realtime.bases)) ? report.realtime.bases : [];
-    if (bases.length > 0) {
-      blocks.push(buildExtrasLines(bases).join('\n'));
-    }
-  }
-
-  if (report.forecast) {
-    blocks.push(buildForecastLines(report.forecast).join('\n'));
-  }
-
-  return blocks.join('\n\n');
+function formatImageCaption(report) {
+  if (!report || !report.forecast) return '';
+  return buildForecastLines(report.forecast).join('\n');
 }
 
 function formatWhatsAppMessage(report) {
@@ -295,6 +282,11 @@ function formatWhatsAppMessage(report) {
   for (const b of rt.bases) {
     const baseTotal = (b.emergencyTotal || 0) + (b.extrasTotal || 0);
     lines.push(`• *${b.baseName}:* *${baseTotal}* | Emerg: ${b.emergencyTotal} (${b.emergencyPropria} Próprias / ${b.emergencyParceira} Parceiras) | Extras: ${b.extrasTotal}`);
+  }
+
+  if (Array.isArray(rt.bases) && rt.bases.length > 0) {
+    lines.push('');
+    lines.push(buildExtrasLines(rt.bases).join('\n'));
   }
 
   const caption = formatImageCaption(report);

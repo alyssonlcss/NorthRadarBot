@@ -316,7 +316,7 @@ class ShiftDynamicScheduler {
 
     let anySuccess = false;
     for (const polo of status.polos) {
-      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule, { includeExtrasImage: true });
+      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule);
       if (result && result.ok) {
         anySuccess = true;
       } else {
@@ -351,12 +351,12 @@ class ShiftDynamicScheduler {
 
     this._store.addLog(
       'INFO',
-      `🧪 [Equipes em Turno • Dinâmico] Teste manual disparado (2 imagens) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
+      `🧪 [Equipes em Turno • Dinâmico] Teste manual disparado (tabela unificada) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
     );
 
     const results = [];
     for (const polo of status.polos) {
-      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, { includeExtrasImage: true }));
+      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule));
     }
 
     const ok = results.length > 0 && results.every((r) => r && r.ok);

@@ -17,7 +17,7 @@ function buildDynamicModeHtml() {
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
-          <button type="button" class="btn-primary" id="btnTestShiftDynamicSend" title="Dispara agora o envio dinâmico com as 2 imagens (Padrão + Extras) para teste">${icon('send', 14)} Testar Envio Dinâmico</button>
+          <button type="button" class="btn-primary" id="btnTestShiftDynamicSend" title="Dispara agora o envio dinâmico com a tabela unificada para teste">${icon('send', 14)} Testar Envio Dinâmico</button>
         </div>
       </div>
 
@@ -142,7 +142,7 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
       const orig = btnTest.innerHTML;
       btnTest.disabled = true;
       btnTest.innerHTML = `${icon('loader', 14, 'spin')} Enviando Teste...`;
-      if (box) box.innerHTML = '<span class="sub-hint">Gerando as 2 tabelas (Padrão + Extras) e enviando no WhatsApp...</span>';
+      if (box) box.innerHTML = '<span class="sub-hint">Gerando a tabela unificada e enviando no WhatsApp...</span>';
       try {
         await saveShiftReportConfig(true);
         const res = await ipcRenderer.invoke('shift-report-dynamic-test-send', {
@@ -153,7 +153,7 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
         }
         if (box) {
           const banner = res && res.ok
-            ? `<div class="heading-with-icon" style="margin-top:6px; color:#6ee7b7; font-weight:700;">${icon('checkCircle', 13)} Teste enviado com sucesso (2 imagens por polo)!</div>`
+            ? `<div class="heading-with-icon" style="margin-top:6px; color:#6ee7b7; font-weight:700;">${icon('checkCircle', 13)} Teste enviado com sucesso (tabela unificada por polo)!</div>`
             : `<div class="heading-with-icon" style="margin-top:6px; color:#fda4af; font-weight:700;">${icon('xCircle', 13)} ${escapeHtml((res && res.error) || 'Falha no envio de teste')}</div>`;
           box.insertAdjacentHTML('beforeend', banner);
         }
