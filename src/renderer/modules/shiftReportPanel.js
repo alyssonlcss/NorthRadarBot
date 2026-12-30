@@ -67,6 +67,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             <input type="text" id="inputShiftReportGroup" class="form-input" placeholder="Deixe em branco para usar o Grupo Padrão" />
           </div>
           <div style="flex: 1;">
+            <label class="field-label">Grupo de Teste (WhatsApp)</label>
+            <input type="text" id="inputShiftReportTestGroup" class="form-input" placeholder="Nome do grupo para testes da contingência" />
+          </div>
+          <div style="flex: 1;">
             <label class="field-label">Menções (opcional, separadas por vírgula)</label>
             <input type="text" id="inputShiftReportMentions" class="form-input" placeholder="@Supervisor 1, @Coordenador" />
           </div>
@@ -256,11 +260,13 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     collectForecastsFromDom();
     const enabled = Boolean(document.getElementById('chkShiftReportEnabled')?.checked);
     const groupName = document.getElementById('inputShiftReportGroup')?.value.trim() || '';
+    const testGroupName = document.getElementById('inputShiftReportTestGroup')?.value.trim() || '';
     const mentions = document.getElementById('inputShiftReportMentions')?.value.trim() || '';
 
     state.currentConfig.shiftReport = {
       enabled,
       groupName,
+      testGroupName,
       mentions,
       schedules: localSchedules,
       forecasts: localForecasts,
@@ -536,9 +542,11 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const sr = (config && config.shiftReport) || {};
     const chk = document.getElementById('chkShiftReportEnabled');
     const grp = document.getElementById('inputShiftReportGroup');
+    const testGrp = document.getElementById('inputShiftReportTestGroup');
     const men = document.getElementById('inputShiftReportMentions');
     if (chk) chk.checked = Boolean(sr.enabled);
     if (grp) grp.value = sr.groupName || '';
+    if (testGrp) testGrp.value = sr.testGroupName || '';
     if (men) men.value = sr.mentions || '';
 
     localSchedules = Array.isArray(sr.schedules) && sr.schedules.length > 0

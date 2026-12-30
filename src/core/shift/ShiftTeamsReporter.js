@@ -47,9 +47,9 @@ class ShiftTeamsReporter {
     return this._dynamicScheduler.getStatusForUi(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg, forceRefresh);
   }
 
-  async sendDynamicTest(polos) {
+  async sendDynamicTest(polos, targetMode = 'test') {
     const cfg = this._store.getConfig();
-    return this._dynamicScheduler.sendTestDispatch(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg);
+    return this._dynamicScheduler.sendTestDispatch(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg, targetMode);
   }
 
   getAuditHistory() { return this._auditHistory; }
@@ -482,7 +482,7 @@ class ShiftTeamsReporter {
   async dispatchScheduleForPolo(poloName, scheduleItem, options = {}) {
     const cfg = this._store.getConfig();
     const sr = cfg.shiftReport || {};
-    const groupName = String(sr.groupName || (cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
+    const groupName = String(options.groupNameOverride || sr.groupName || (cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
     const mentions = String(sr.mentions || '').split(/[,;\n]+/).map((m) => m.trim().replace(/^@+/, '')).filter(Boolean);
     const isDynamic = Boolean(scheduleItem && String(scheduleItem.id || '').startsWith('dynamic_'));
     const auditMode = options.auditMode || (isDynamic ? 'CONTINGÊNCIA' : 'ENVIO');

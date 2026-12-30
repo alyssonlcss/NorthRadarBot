@@ -59,7 +59,7 @@ function registerShiftReportIpc(ipcMain, getDaemon, configStore) {
     }
   });
 
-  ipcMain.handle('shift-report-dynamic-test-send', async (event, { polos } = {}) => {
+  ipcMain.handle('shift-report-dynamic-test-send', async (event, { polos, targetMode } = {}) => {
     try {
       const daemon = getDaemon();
       const reporter = daemon && daemon.getShiftReporter();
@@ -67,7 +67,7 @@ function registerShiftReportIpc(ipcMain, getDaemon, configStore) {
         return { ok: false, error: 'ShiftTeamsReporter não inicializado.' };
       }
       const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (configStore.getConfig().polos || ['ATLANTICO']);
-      return await reporter.sendDynamicTest(targetPolos);
+      return await reporter.sendDynamicTest(targetPolos, targetMode);
     } catch (err) {
       return { ok: false, error: err.message };
     }

@@ -405,7 +405,20 @@ class ShiftDynamicScheduler {
     return { inContingency: true, status: this._lastStatus || status };
   }
 
-  async sendTestDispatch(polos, cfg) {
+  async sendTestDispatch(polos, cfg, targetMode = 'test') {
+    const useTestGroup = targetMode !== 'main';
+    const sr = (cfg && cfg.shiftReport) || {};
+    const testGroupName = String(sr.testGroupName || '').trim();
+
+    if (useTestGroup && !testGroupName) {
+      return {
+        ok: false,
+        error: 'Preencha o campo "Grupo de Teste (WhatsApp)" no topo da Regra 9 ou selecione "Principal" ao lado do botão.',
+        status: this._lastStatus,
+        results: []
+      };
+    }
+
     const status = await this.evaluateGlobal(polos, cfg, { forceRefresh: true });
     const ratioStr = Number(status.ratio || 0).toFixed(2).replace('.', ',');
     const forecastShift = resolveDynamicForecastShift(new Date());
@@ -416,20 +429,29 @@ class ShiftDynamicScheduler {
       includeForecast: true,
       forecastShift
     };
+    const targetGroup = useTestGroup
+      ? testGroupName
+      : String(sr.groupName || (cfg && cfg.whatsapp && cfg.whatsapp.groupName) || 'Alertas Operacionais COI').trim();
 
     this._store.addLog(
       'INFO',
-      `🧪 [Equipes em Turno • Dinâmico] Teste manual disparado (tabela unificada) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
+      `🧪 [Equipes em Turno • Dinâmico] Teste manual disparado para [${targetGroup}] (${useTestGroup ? 'Grupo de Teste' : 'Grupo Principal'}) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
     );
+
+    const dispatchOpts = {
+      auditMode: 'TESTE CONTINGÊNCIA',
+      isAutomatic: false,
+      ...(useTestGroup ? { groupNameOverride: testGroupName } : {})
+    };
 
     const results = [];
     for (const polo of status.polos) {
-      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, { auditMode: 'TESTE CONTINGÊNCIA', isAutomatic: false }));
+      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, dispatchOpts));
     }
 
     const ok = results.length > 0 && results.every((r) => r && r.ok);
     const error = ok ? null : ((results.find((r) => r && !r.ok)?.error) || 'Falha ao enviar teste dinâmico.');
-    return { ok, error, status, results };
+    return { ok, error, targetGroup, targetMode: useTestGroup ? 'test' : 'main', status, results };
   }
 }
 

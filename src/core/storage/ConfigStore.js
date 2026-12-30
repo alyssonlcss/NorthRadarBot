@@ -88,6 +88,7 @@ class ConfigStore {
     return {
       enabled: false,
       groupName: '',
+      testGroupName: '',
       mentions: '',
       schedules: [
         { id: 'turno_b', label: 'Turno B (Manhã)', time: '10:00', includeForecast: true, forecastShift: 'C' },
@@ -130,6 +131,7 @@ class ConfigStore {
       parsed.shiftReport = {
         enabled: Boolean(curShift.enabled),
         groupName: typeof curShift.groupName === 'string' ? curShift.groupName : '',
+        testGroupName: typeof curShift.testGroupName === 'string' ? curShift.testGroupName : '',
         mentions: typeof curShift.mentions === 'string' ? curShift.mentions : '',
         schedules: Array.isArray(curShift.schedules) ? curShift.schedules : defShift.schedules,
         forecasts: (curShift.forecasts && typeof curShift.forecasts === 'object') ? curShift.forecasts : {},
