@@ -516,7 +516,9 @@ class ShiftTeamsReporter {
       res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
     }
     if (res && res.success) {
-      if (typeof this._store.setShiftLastDispatchAt === 'function') this._store.setShiftLastDispatchAt(Date.now());
+      if (options.isAutomatic === true && typeof this._store.setShiftLastDispatchAt === 'function') {
+        this._store.setShiftLastDispatchAt(Date.now());
+      }
       if (report.audit) {
         report.audit.status = `ENVIADO (${groupName})`;
         this._pushAuditEntry(report.audit);
@@ -580,7 +582,7 @@ class ShiftTeamsReporter {
 
           // Marca antes do envio para evitar duplicidade em concorrência
           this._store.markShiftReportDispatched(dispatchKey);
-          const result = await this.dispatchScheduleForPolo(polo, sched);
+          const result = await this.dispatchScheduleForPolo(polo, sched, { isAutomatic: true });
           if (!result.ok) {
             this._store.addLog('WARN', `[Equipes em Turno] Disparo agendado (${sched.time}) Polo ${polo} falhou: ${result.error}`);
           }

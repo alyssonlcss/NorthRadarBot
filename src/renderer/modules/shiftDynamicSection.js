@@ -153,7 +153,7 @@ function renderDynamicStatus(status, escapeHtml) {
     .join(' • ');
 
   const dispatchInfo = [
-    status.lastDispatchAtLabel ? `Último envio: ${escapeHtml(status.lastDispatchAtLabel)}` : 'Último envio: —',
+    status.lastDispatchAtLabel ? `Último envio automático: ${escapeHtml(status.lastDispatchAtLabel)}` : 'Último envio automático: —',
     status.nextDispatchAtLabel ? `Próximo dinâmico: ${escapeHtml(status.nextDispatchAtLabel)}` : ''
   ].filter(Boolean).join(' | ');
 

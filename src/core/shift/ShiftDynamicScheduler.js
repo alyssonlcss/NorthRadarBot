@@ -381,7 +381,7 @@ class ShiftDynamicScheduler {
 
     let anySuccess = false;
     for (const polo of status.polos) {
-      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule, { auditMode: 'CONTINGÊNCIA' });
+      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule, { auditMode: 'CONTINGÊNCIA', isAutomatic: true });
       if (result && result.ok) {
         anySuccess = true;
       } else {
@@ -424,7 +424,7 @@ class ShiftDynamicScheduler {
 
     const results = [];
     for (const polo of status.polos) {
-      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, { auditMode: 'TESTE CONTINGÊNCIA' }));
+      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, { auditMode: 'TESTE CONTINGÊNCIA', isAutomatic: false }));
     }
 
     const ok = results.length > 0 && results.every((r) => r && r.ok);
