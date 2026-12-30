@@ -316,7 +316,7 @@ class ShiftDynamicScheduler {
 
     let anySuccess = false;
     for (const polo of status.polos) {
-      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule);
+      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule, { includeExtrasImage: true });
       if (result && result.ok) {
         anySuccess = true;
       } else {

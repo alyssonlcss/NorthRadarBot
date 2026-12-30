@@ -141,14 +141,91 @@ async function typeCaptionMultiline(page, text) {
   }
 }
 
-async function sendImageInOpenChat(client, page, composer, composerSelector, task) {
-  const buffer = Buffer.isBuffer(task.imageBuffer)
-    ? task.imageBuffer
-    : (typeof task.imageBuffer === 'string' && task.imageBuffer.includes('base64,'))
-      ? Buffer.from(task.imageBuffer.split('base64,')[1], 'base64')
-      : Buffer.from(task.imageBuffer);
+function toPngBuffer(raw) {
+  if (Buffer.isBuffer(raw)) return raw;
+  if (typeof raw === 'string' && raw.includes('base64,')) {
+    return Buffer.from(raw.split('base64,')[1], 'base64');
+  }
+  return Buffer.from(raw);
+}
 
-  const fileName = task.fileName || 'equipes-turno.png';
+function normalizeImageItems(task) {
+  if (Array.isArray(task.images) && task.images.length > 0) {
+    return task.images
+      .filter((it) => it && (it.imageBuffer || it.buffer))
+      .map((it, idx) => ({
+        buffer: toPngBuffer(it.imageBuffer || it.buffer),
+        fileName: it.fileName || `imagem-${idx + 1}.png`
+      }));
+  }
+  return [{
+    buffer: toPngBuffer(task.imageBuffer),
+    fileName: task.fileName || 'equipes-turno.png'
+  }];
+}
+
+async function pasteImagesViaClipboard(page, composerSelector, items) {
+  const payload = items.map((it) => ({ b64: it.buffer.toString('base64'), name: it.fileName }));
+  return page.evaluate((sel, list) => {
+    try {
+      const el = document.querySelector(sel);
+      if (!el || typeof DataTransfer === 'undefined' || typeof ClipboardEvent === 'undefined') return false;
+      const dt = new DataTransfer();
+      for (const item of list) {
+        const bin = atob(item.b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        dt.items.add(new File([bytes], item.name, { type: 'image/png' }));
+      }
+      el.focus();
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }, composerSelector, payload).catch(() => false);
+}
+
+async function uploadImagesViaFileInput(page, items) {
+  const tmpPaths = [];
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const safeName = String(items[i].fileName || `img-${i + 1}.png`).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const tmpPath = path.join(os.tmpdir(), `northradar-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}-${safeName}`);
+      fs.writeFileSync(tmpPath, items[i].buffer);
+      tmpPaths.push(tmpPath);
+    }
+    const attachSelector = '[data-testid="clip"], button[title*="Anexar" i], button[title*="Attach" i], button[aria-label*="Anexar" i], button[aria-label*="Attach" i], span[data-icon="plus"], span[data-icon="plus-rounded"]';
+    const attachBtn = await page.$(attachSelector);
+    if (attachBtn) {
+      await attachBtn.click();
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    const fileInput = await page.waitForSelector('input[type="file"][accept*="image"]', { timeout: 6000 });
+    if (!fileInput) throw new Error('Input de anexo de imagem não encontrado no WhatsApp Web.');
+    await fileInput.uploadFile(...tmpPaths);
+    return true;
+  } finally {
+    for (const p of tmpPaths) {
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (_) {}
+    }
+  }
+}
+
+async function waitForMediaModal(page, sendBtnSelector, maxAttempts = 20) {
+  let captionInfo = null;
+  let modalSendSel = null;
+  for (let i = 0; i < maxAttempts; i++) {
+    captionInfo = await findMediaCaptionInput(page);
+    modalSendSel = await findModalSendButton(page, sendBtnSelector);
+    if (captionInfo && modalSendSel) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { captionInfo, modalSendSel };
+}
+
+async function sendImageInOpenChat(client, page, composer, composerSelector, task) {
+  const items = normalizeImageItems(task);
   const sendBtnSelector = '[data-testid="send"], span[data-icon="send"], span[data-icon="wds-ic-send-filled"], div[role="button"][aria-label*="Enviar" i], div[role="button"][aria-label*="Send" i], button[aria-label*="Enviar" i], button[aria-label*="Send" i]';
 
   // Limpa eventual rascunho anterior no composer do chat
@@ -159,59 +236,26 @@ async function sendImageInOpenChat(client, page, composer, composerSelector, tas
   await page.keyboard.press('Backspace');
   await new Promise((r) => setTimeout(r, 120));
 
-  // 1. Cola a imagem PNG via ClipboardEvent('paste')
-  const base64 = buffer.toString('base64');
-  await page.evaluate((sel, b64, name) => {
-    try {
-      const el = document.querySelector(sel);
-      if (!el || typeof DataTransfer === 'undefined' || typeof ClipboardEvent === 'undefined') return false;
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const file = new File([bytes], name, { type: 'image/png' });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      el.focus();
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }, composerSelector, base64, fileName).catch(() => false);
-
   let captionInfo = null;
   let modalSendSel = null;
-  for (let i = 0; i < 20; i++) {
-    captionInfo = await findMediaCaptionInput(page);
-    modalSendSel = await findModalSendButton(page, sendBtnSelector);
-    if (captionInfo && modalSendSel) break;
-    await new Promise((r) => setTimeout(r, 250));
-  }
 
-  // 2. Fallback de upload via input[type="file"] caso o paste não tenha aberto o modal
-  if (!captionInfo && !modalSendSel) {
-    const tmpPath = path.join(os.tmpdir(), `northradar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`);
-    try {
-      fs.writeFileSync(tmpPath, buffer);
-      const attachSelector = '[data-testid="clip"], button[title*="Anexar" i], button[title*="Attach" i], button[aria-label*="Anexar" i], button[aria-label*="Attach" i], span[data-icon="plus"], span[data-icon="plus-rounded"]';
-      const attachBtn = await page.$(attachSelector);
-      if (attachBtn) {
-        await attachBtn.click();
-        await new Promise((r) => setTimeout(r, 400));
-      }
-      const fileInput = await page.waitForSelector('input[type="file"][accept*="image"]', { timeout: 6000 });
-      if (!fileInput) throw new Error('Input de anexo de imagem não encontrado no WhatsApp Web.');
-      await fileInput.uploadFile(tmpPath);
-      for (let i = 0; i < 24; i++) {
-        captionInfo = await findMediaCaptionInput(page);
-        modalSendSel = await findModalSendButton(page, sendBtnSelector);
-        if (captionInfo && modalSendSel) break;
-        await new Promise((r) => setTimeout(r, 250));
-      }
-    } finally {
-      try {
-        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-      } catch (_) {}
+  if (items.length > 1) {
+    // Para múltiplas imagens juntas, usa input[type="file"] primeiro (anexa todas no mesmo modal)
+    await uploadImagesViaFileInput(page, items).catch(() => false);
+    ({ captionInfo, modalSendSel } = await waitForMediaModal(page, sendBtnSelector, 24));
+    if (!captionInfo && !modalSendSel) {
+      await pasteImagesViaClipboard(page, composerSelector, items);
+      ({ captionInfo, modalSendSel } = await waitForMediaModal(page, sendBtnSelector, 20));
+    }
+  } else {
+    // 1. Cola a imagem PNG via ClipboardEvent('paste')
+    await pasteImagesViaClipboard(page, composerSelector, items);
+    ({ captionInfo, modalSendSel } = await waitForMediaModal(page, sendBtnSelector, 20));
+
+    // 2. Fallback de upload via input[type="file"] caso o paste não tenha aberto o modal
+    if (!captionInfo && !modalSendSel) {
+      await uploadImagesViaFileInput(page, items);
+      ({ captionInfo, modalSendSel } = await waitForMediaModal(page, sendBtnSelector, 24));
     }
   }
 

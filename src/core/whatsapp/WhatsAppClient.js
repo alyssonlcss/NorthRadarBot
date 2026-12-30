@@ -178,6 +178,21 @@ class WhatsAppClient extends EventEmitter {
     });
   }
 
+  async sendImagesMessage(groupName, images = [], caption = '', mentions = '') {
+    return new Promise((resolve, reject) => {
+      this._queue.push({
+        type: 'image',
+        groupName,
+        images,
+        messageText: caption,
+        mentions,
+        resolve,
+        reject
+      });
+      this._processQueue();
+    });
+  }
+
   async _openChat(page, groupName) {
     // 1. Busca pelo grupo (suporte dinâmico aos seletores mais recentes do WhatsApp Web)
     const searchSelector = 'input[data-tab="3"], input[role="textbox"], input[aria-label*="Pesquisar"], div[contenteditable="true"][data-tab="3"], #side div[contenteditable="true"], div[data-testid="chat-list-search"]';

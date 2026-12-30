@@ -236,11 +236,7 @@ function buildShiftReportHtml(report) {
 </html>`;
 }
 
-/**
- * Renderiza o card HTML da Regra 9 para PNG via Electron BrowserWindow oculta.
- * Retorna `{ buffer, dataUrl }` ou `null` se executado fora do processo principal do Electron.
- */
-async function renderShiftReportPng(report) {
+async function renderHtmlToPng(html, width = 820) {
   let BrowserWindow = null;
   try {
     const electron = require('electron');
@@ -250,9 +246,8 @@ async function renderShiftReportPng(report) {
   }
   if (!BrowserWindow) return null;
 
-  const html = buildShiftReportHtml(report);
   const win = new BrowserWindow({
-    width: 820,
+    width,
     height: 920,
     show: false,
     frame: false,
@@ -273,10 +268,10 @@ async function renderShiftReportPng(report) {
       'Math.ceil(document.body.getBoundingClientRect().height)'
     );
     const safeHeight = Math.max(260, Math.min(1800, Number(contentHeight) || 600));
-    win.setContentSize(820, safeHeight);
+    win.setContentSize(width, safeHeight);
     await new Promise((r) => setTimeout(r, 80));
 
-    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width: 820, height: safeHeight });
+    const nativeImg = await win.webContents.capturePage({ x: 0, y: 0, width, height: safeHeight });
     const buffer = nativeImg.toPNG();
     if (!buffer || buffer.length === 0) return null;
     return {
@@ -288,7 +283,17 @@ async function renderShiftReportPng(report) {
   }
 }
 
+/**
+ * Renderiza o card HTML da Regra 9 para PNG via Electron BrowserWindow oculta.
+ * Retorna `{ buffer, dataUrl }` ou `null` se executado fora do processo principal do Electron.
+ */
+async function renderShiftReportPng(report) {
+  return renderHtmlToPng(buildShiftReportHtml(report), 820);
+}
+
 module.exports = {
+  escapeHtml,
+  renderHtmlToPng,
   buildShiftReportHtml,
   renderShiftReportPng
 };
