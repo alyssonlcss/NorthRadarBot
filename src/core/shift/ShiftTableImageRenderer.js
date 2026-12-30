@@ -18,6 +18,37 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+const COLUMN_ABBREV_MAP = {
+  'LINHA VIVA': { abbr: 'LV', full: 'Linha Viva' },
+  'PODA': { abbr: 'PD', full: 'Poda' },
+  'PODA PES.': { abbr: 'PD', full: 'Poda' },
+  'PODA LEVE': { abbr: 'PD', full: 'Poda' },
+  'COMERCIAL': { abbr: 'COM', full: 'Comercial' },
+  'OBRAS': { abbr: 'OB', full: 'Obras' },
+  'PERDAS': { abbr: 'PR', full: 'Perdas' },
+  'INSPETOR': { abbr: 'INS', full: 'Inspetor' },
+  'INSPECAO': { abbr: 'INS', full: 'Inspeção' },
+  'MOTORIZADA': { abbr: 'MOT', full: 'Motorizada' },
+  'MEDICAO': { abbr: 'MED', full: 'Medição' },
+  'FISCALIZ.': { abbr: 'FIS', full: 'Fiscalização' },
+  'LIG. NOVA': { abbr: 'LN', full: 'Lig. Nova' },
+  'RECONST.': { abbr: 'REC', full: 'Reconstrução' },
+  'TERMOG.': { abbr: 'TER', full: 'Termografia' },
+  'SUBEST.': { abbr: 'SE', full: 'Subestação' },
+  'PLANTAO': { abbr: 'PLT', full: 'Plantão' },
+  'APOIO': { abbr: 'AP', full: 'Apoio' },
+  'EXTRA': { abbr: 'EXT', full: 'Extra' }
+};
+
+function getExtraColumnMeta(tipo) {
+  const clean = String(tipo || '').trim();
+  const norm = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+  if (COLUMN_ABBREV_MAP[norm]) return COLUMN_ABBREV_MAP[norm];
+  const letters = norm.replace(/[^A-Z0-9]/g, '');
+  const abbr = (letters.slice(0, 3) || 'EXT').toUpperCase();
+  return { abbr, full: clean || 'Extra' };
+}
+
 function isManutLeve(tipo) {
   return /^manut\.?\s*leve$/i.test(String(tipo || '').trim());
 }
@@ -48,7 +79,10 @@ function buildUnifiedExtrasColumns(bases = []) {
 
   const otherCols = Array.from(otherTotals.entries())
     .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0], 'pt-BR'))
-    .map(([tipo, total]) => ({ tipo, total }));
+    .map(([tipo, total]) => {
+      const meta = getExtraColumnMeta(tipo);
+      return { tipo, total, abbr: meta.abbr, full: meta.full };
+    });
 
   return {
     hasManut: (totalManutLeve + totalManutPes) > 0,
@@ -97,15 +131,22 @@ function buildShiftReportHtml(report) {
     ? activeExtraLabels.join(' | ')
     : 'Nenhuma extra em turno';
   const totalDataCols = 3 + (extrasCols.hasManut ? 1 : 0) + extrasCols.otherCols.length;
-  const width = totalDataCols > 5 ? Math.min(1140, 860 + (totalDataCols - 5) * 90) : 860;
+  const width = totalDataCols > 7 ? Math.min(1040, 820 + (totalDataCols - 7) * 75) : 820;
   const compact = totalDataCols >= 7;
 
   const manutThHtml = extrasCols.hasManut
-    ? `<th class="col-num"><div class="th-main">Manutenção</div><div class="th-sub">Leve | Pes.</div></th>`
+    ? `<th class="col-num"><div class="th-main">MAN</div><div class="th-sub">Leve | Pes.</div></th>`
     : '';
   const otherThHtml = extrasCols.otherCols
-    .map((c) => `<th class="col-num"><div class="th-main">${escapeHtml(c.tipo)}</div></th>`)
+    .map((c) => `<th class="col-num"><div class="th-main">${escapeHtml(c.abbr)}</div></th>`)
     .join('');
+
+  const legendItems = [
+    '<span><strong>EMG</strong>: Emergência (Próp.: Própria, Parc.: Parceira)</span>',
+    ...(extrasCols.hasManut ? ['<span><strong>MAN</strong>: Manutenção (Leve, Pes.: Pesada)</span>'] : []),
+    ...extrasCols.otherCols.map((c) => `<span><strong>${escapeHtml(c.abbr)}</strong>: ${escapeHtml(c.full)}</span>`)
+  ];
+  const legendHtml = legendItems.join('<span class="leg-sep">•</span>');
 
   const rowsHtml = bases.map((b) => {
     const baseTotal = (b.emergencyTotal || 0) + (b.extrasTotal || 0);
@@ -286,6 +327,22 @@ function buildShiftReportHtml(report) {
   .col-extra { color: #d97706; font-weight: 700; }
   .col-zero { color: #94a3b8; font-weight: 500; }
   .slash { color: #94a3b8; font-weight: 500; margin: 0 5px; }
+  .table-legend {
+    margin-top: 10px;
+    padding: 7px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.35;
+  }
+  .table-legend strong { color: #334155; font-weight: 700; }
+  .leg-sep { color: #cbd5e1; }
   .footer {
     margin-top: 18px;
     display: flex;
@@ -330,7 +387,7 @@ function buildShiftReportHtml(report) {
           <tr>
             <th class="col-base"><div class="th-main">Base</div></th>
             <th class="col-num"><div class="th-main">Total</div></th>
-            <th class="col-num"><div class="th-main">Emergência</div><div class="th-sub">Próp. | Parc.</div></th>
+            <th class="col-num"><div class="th-main">EMG</div><div class="th-sub">Próp. | Parc.</div></th>
             ${manutThHtml}
             ${otherThHtml}
           </tr>
@@ -348,6 +405,7 @@ function buildShiftReportHtml(report) {
           </tr>
         </tfoot>
       </table>
+      <div class="table-legend">${legendHtml}</div>
     </div>
 
     <div class="footer">
