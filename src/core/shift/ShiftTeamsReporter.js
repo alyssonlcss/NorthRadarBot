@@ -44,8 +44,12 @@ class ShiftTeamsReporter {
 
   async getDynamicStatus(polos, forceRefresh = false) {
     const cfg = this._store.getConfig();
-    const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']);
-    return this._dynamicScheduler.evaluateGlobal(targetPolos, cfg, { forceRefresh });
+    return this._dynamicScheduler.evaluateGlobal(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg, { forceRefresh });
+  }
+
+  async sendDynamicTest(polos) {
+    const cfg = this._store.getConfig();
+    return this._dynamicScheduler.sendTestDispatch(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg);
   }
 
   getAuditHistory() { return this._auditHistory; }

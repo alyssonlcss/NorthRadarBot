@@ -505,7 +505,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   function bindStaticEvents() {
     document.getElementById('btnSaveShiftReport')?.addEventListener('click', () => saveShiftReportConfig(false));
     document.getElementById('btnRefreshShiftAuditLog')?.addEventListener('click', () => refreshAuditLog());
-    bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, escapeHtml });
+    bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, refreshAuditLog, escapeHtml });
 
     document.getElementById('btnAddShiftSlot')?.addEventListener('click', () => {
       collectSchedulesFromDom();

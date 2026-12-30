@@ -337,6 +337,32 @@ class ShiftDynamicScheduler {
       }
     }
   }
+
+  async sendTestDispatch(polos, cfg) {
+    const status = await this.evaluateGlobal(polos, cfg, { forceRefresh: true });
+    const ratioStr = Number(status.ratio || 0).toFixed(2).replace('.', ',');
+    const testSchedule = {
+      id: 'dynamic_test',
+      label: `Contingência • Teste (Índice ${ratioStr})`,
+      time: '',
+      includeForecast: false,
+      forecastShift: ''
+    };
+
+    this._store.addLog(
+      'INFO',
+      `🧪 [Equipes em Turno • Dinâmico] Teste manual disparado (2 imagens) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
+    );
+
+    const results = [];
+    for (const polo of status.polos) {
+      results.push(await this._reporter.dispatchScheduleForPolo(polo, testSchedule, { includeExtrasImage: true }));
+    }
+
+    const ok = results.length > 0 && results.every((r) => r && r.ok);
+    const error = ok ? null : ((results.find((r) => r && !r.ok)?.error) || 'Falha ao enviar teste dinâmico.');
+    return { ok, error, status, results };
+  }
 }
 
 module.exports = {

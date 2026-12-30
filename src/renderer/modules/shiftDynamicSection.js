@@ -15,7 +15,10 @@ function buildDynamicModeHtml() {
           <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('zap', 15)} Envio Dinâmico por Índice Global (Contingência)</h4>
           <span class="sub-hint">Índice Global = Incidências ativas sem data fim ÷ Total de equipes em turno (Emergenciais + Extras), somando todos os polos monitorados. Os horários fixos continuam ativos.</span>
         </div>
-        <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
+          <button type="button" class="btn-primary" id="btnTestShiftDynamicSend" title="Dispara agora o envio dinâmico com as 2 imagens (Padrão + Extras) para teste">${icon('send', 14)} Testar Envio Dinâmico</button>
+        </div>
       </div>
 
       <div style="margin-bottom: 10px;">
@@ -105,31 +108,62 @@ function renderDynamicStatus(status, escapeHtml) {
   `;
 }
 
-function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, escapeHtml }) {
+function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, refreshAuditLog, escapeHtml }) {
   const btn = document.getElementById('btnRefreshShiftDynamic');
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    const box = document.getElementById('shiftDynamicStatusBox');
-    const orig = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `${icon('loader', 14, 'spin')} Calculando...`;
-    if (box) box.innerHTML = '<span class="sub-hint">Consultando incidências ativas e equipes em turno...</span>';
-    try {
-      await saveShiftReportConfig(true);
-      const res = await ipcRenderer.invoke('shift-report-dynamic-status', {
-        polos: getSelectedPolos(),
-        forceRefresh: true
-      });
-      if (res && res.ok) {
-        renderDynamicStatus(res.status, escapeHtml);
-      } else if (box) {
-        box.innerHTML = `<span class="heading-with-icon" style="color:#fda4af;">${icon('xCircle', 14)} ${escapeHtml((res && res.error) || 'Falha ao calcular índice')}</span>`;
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      const box = document.getElementById('shiftDynamicStatusBox');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `${icon('loader', 14, 'spin')} Calculando...`;
+      if (box) box.innerHTML = '<span class="sub-hint">Consultando incidências ativas e equipes em turno...</span>';
+      try {
+        await saveShiftReportConfig(true);
+        const res = await ipcRenderer.invoke('shift-report-dynamic-status', {
+          polos: getSelectedPolos(),
+          forceRefresh: true
+        });
+        if (res && res.ok) {
+          renderDynamicStatus(res.status, escapeHtml);
+        } else if (box) {
+          box.innerHTML = `<span class="heading-with-icon" style="color:#fda4af;">${icon('xCircle', 14)} ${escapeHtml((res && res.error) || 'Falha ao calcular índice')}</span>`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
       }
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = orig;
-    }
-  });
+    });
+  }
+
+  const btnTest = document.getElementById('btnTestShiftDynamicSend');
+  if (btnTest) {
+    btnTest.addEventListener('click', async () => {
+      const box = document.getElementById('shiftDynamicStatusBox');
+      const orig = btnTest.innerHTML;
+      btnTest.disabled = true;
+      btnTest.innerHTML = `${icon('loader', 14, 'spin')} Enviando Teste...`;
+      if (box) box.innerHTML = '<span class="sub-hint">Gerando as 2 tabelas (Padrão + Extras) e enviando no WhatsApp...</span>';
+      try {
+        await saveShiftReportConfig(true);
+        const res = await ipcRenderer.invoke('shift-report-dynamic-test-send', {
+          polos: getSelectedPolos()
+        });
+        if (res && res.status) {
+          renderDynamicStatus(res.status, escapeHtml);
+        }
+        if (box) {
+          const banner = res && res.ok
+            ? `<div class="heading-with-icon" style="margin-top:6px; color:#6ee7b7; font-weight:700;">${icon('checkCircle', 13)} Teste enviado com sucesso (2 imagens por polo)!</div>`
+            : `<div class="heading-with-icon" style="margin-top:6px; color:#fda4af; font-weight:700;">${icon('xCircle', 13)} ${escapeHtml((res && res.error) || 'Falha no envio de teste')}</div>`;
+          box.insertAdjacentHTML('beforeend', banner);
+        }
+        if (typeof refreshAuditLog === 'function') await refreshAuditLog();
+      } finally {
+        btnTest.disabled = false;
+        btnTest.innerHTML = orig;
+      }
+    });
+  }
 }
 
 module.exports = {

@@ -58,6 +58,20 @@ function registerShiftReportIpc(ipcMain, getDaemon, configStore) {
       return { ok: false, error: err.message };
     }
   });
+
+  ipcMain.handle('shift-report-dynamic-test-send', async (event, { polos } = {}) => {
+    try {
+      const daemon = getDaemon();
+      const reporter = daemon && daemon.getShiftReporter();
+      if (!reporter || typeof reporter.sendDynamicTest !== 'function') {
+        return { ok: false, error: 'ShiftTeamsReporter não inicializado.' };
+      }
+      const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (configStore.getConfig().polos || ['ATLANTICO']);
+      return await reporter.sendDynamicTest(targetPolos);
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
 }
 
 module.exports = { registerShiftReportIpc };
