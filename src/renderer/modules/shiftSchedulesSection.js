@@ -5,7 +5,7 @@
  * incluindo o seletor de validade (em dias) e sinalização de expiração.
  */
 
-const { icon } = require('./uiIcons');
+const { buildInfinityTriple, bindInfinityHover } = require('./infinityButtons');
 const {
   computeValidUntil,
   isScheduleExpired,
@@ -107,23 +107,16 @@ function renderSchedulesTable({
           ${buildValidityHintHtml(validUntil, expired, idx)}
         </td>
         <td>
-          <div class="tri-infinity-btn" data-side="send" role="group" aria-label="Ações do agendamento">
-            <svg class="infinity-send-svg" viewBox="0 0 116 34" aria-hidden="true">
-              <defs>
-                <linearGradient id="triP_${idx}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2563eb" /><stop offset="100%" stop-color="#0ea5e9" /></linearGradient>
-                <linearGradient id="triS_${idx}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#059669" /><stop offset="100%" stop-color="#10b981" /></linearGradient>
-                <linearGradient id="triD_${idx}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#dc2626" /><stop offset="100%" stop-color="#ef4444" /></linearGradient>
-              </defs>
-              <path class="tri-fill tri-fill-preview" fill="url(#triP_${idx})" d="M 39 17 C 33.5 8, 26.5 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 26.5 31.5, 33.5 26, 39 17 Z" />
-              <path class="tri-fill tri-fill-send" fill="url(#triS_${idx})" d="M 39 17 C 44.5 7, 50.5 2.5, 58 2.5 C 65.5 2.5, 71.5 7, 77 17 C 71.5 27, 65.5 31.5, 58 31.5 C 50.5 31.5, 44.5 27, 39 17 Z" />
-              <path class="tri-fill tri-fill-delete" fill="url(#triD_${idx})" d="M 77 17 C 82.5 8, 89.5 2.5, 97.5 2.5 C 106.5 2.5, 113 8.8, 113 17 C 113 25.2, 106.5 31.5, 97.5 31.5 C 89.5 31.5, 82.5 26, 77 17 Z" />
-              <path class="infinity-send-track" d="M 39 17 C 33.5 8, 26.5 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 26.5 31.5, 33.5 26, 39 17 C 44.5 7, 50.5 2.5, 58 2.5 C 65.5 2.5, 71.5 7, 77 17 C 82.5 26, 89.5 31.5, 97.5 31.5 C 106.5 31.5, 113 25.2, 113 17 C 113 8.8, 106.5 2.5, 97.5 2.5 C 89.5 2.5, 82.5 8, 77 17 C 71.5 27, 65.5 31.5, 58 31.5 C 50.5 31.5, 44.5 27, 39 17 Z" />
-              <path class="tri-infinity-loop" d="M 39 17 C 33.5 8, 26.5 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 26.5 31.5, 33.5 26, 39 17 C 44.5 7, 50.5 2.5, 58 2.5 C 65.5 2.5, 71.5 7, 77 17 C 82.5 26, 89.5 31.5, 97.5 31.5 C 106.5 31.5, 113 25.2, 113 17 C 113 8.8, 106.5 2.5, 97.5 2.5 C 89.5 2.5, 82.5 8, 77 17 C 71.5 27, 65.5 31.5, 58 31.5 C 50.5 31.5, 44.5 27, 39 17 Z" />
-            </svg>
-            <button type="button" class="infinity-send-half tri-infinity-half btn-shift-preview" data-side-key="preview" data-idx="${idx}" title="Visualizar prévia" aria-label="Visualizar prévia">${icon('eye', 13)}</button>
-            <button type="button" class="infinity-send-half tri-infinity-half btn-shift-send" data-side-key="send" data-idx="${idx}" title="Enviar agora no WhatsApp" aria-label="Enviar agora">${icon('send', 13)}</button>
-            <button type="button" class="infinity-send-half tri-infinity-half btn-shift-del" data-side-key="delete" data-idx="${idx}" title="Remover horário" aria-label="Remover horário">${icon('trash', 13)}</button>
-          </div>
+          ${buildInfinityTriple({
+            uid: `slot_${idx}`,
+            initialIndex: 1,
+            ariaLabel: 'Ações do agendamento',
+            items: [
+              { icon: 'eye', color: 'blue', className: 'btn-shift-preview', title: 'Visualizar prévia', attrs: `data-slot-idx="${idx}"` },
+              { icon: 'send', color: 'green', className: 'btn-shift-send', title: 'Enviar agora no WhatsApp', attrs: `data-slot-idx="${idx}"` },
+              { icon: 'trash', color: 'red', className: 'btn-shift-del', title: 'Remover horário', attrs: `data-slot-idx="${idx}"` }
+            ]
+          })}
         </td>
       </tr>
     `;
@@ -149,32 +142,24 @@ function renderSchedulesTable({
     });
   });
 
-  tbody.querySelectorAll('.tri-infinity-btn').forEach((wrap) => {
-    wrap.querySelectorAll('.tri-infinity-half').forEach((hBtn) => {
-      hBtn.addEventListener('mouseenter', () => {
-        if (!wrap.classList.contains('is-sending') && hBtn.dataset.sideKey) {
-          wrap.dataset.side = hBtn.dataset.sideKey;
-        }
-      });
-    });
-  });
+  bindInfinityHover(tbody);
 
   tbody.querySelectorAll('.btn-shift-del').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (typeof onSyncFromDom === 'function') onSyncFromDom();
-      if (typeof onDelete === 'function') onDelete(Number(btn.dataset.idx));
+      if (typeof onDelete === 'function') onDelete(Number(btn.dataset.slotIdx));
     });
   });
 
   tbody.querySelectorAll('.btn-shift-preview').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (typeof onPreview === 'function') onPreview(Number(btn.dataset.idx));
+      if (typeof onPreview === 'function') onPreview(Number(btn.dataset.slotIdx));
     });
   });
 
   tbody.querySelectorAll('.btn-shift-send').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (typeof onSend === 'function') onSend(Number(btn.dataset.idx), btn);
+      if (typeof onSend === 'function') onSend(Number(btn.dataset.slotIdx), btn);
     });
   });
 }

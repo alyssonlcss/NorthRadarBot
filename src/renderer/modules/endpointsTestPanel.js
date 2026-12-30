@@ -233,7 +233,7 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
     const urlEl = document.getElementById(`epUrl_${sourceKey}`);
     const outEl = document.getElementById(`epOut_${sourceKey}`);
     const runBtn = document.querySelector(`.btn-run-endpoint[data-source="${sourceKey}"]`);
-    const runWrap = runBtn?.closest('.infinity-pair-btn');
+    const runWrap = runBtn?.closest('.inf-btn');
     const runOrigHtml = runBtn ? runBtn.innerHTML : '';
 
     const globalPolo = document.getElementById('testParamPolo')?.value || 'ATLANTICO';

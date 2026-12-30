@@ -1,56 +1,59 @@
-/* Estilos genéricos do componente reutilizável de Botão Infinito Duplo */
-.infinity-pair-btn {
+/* Sistema unificado de botões Infinito (duplo e triplo) */
+.inf-btn {
   position: relative;
   display: inline-grid;
-  grid-template-columns: 1fr 1fr;
   align-items: center;
-  width: 80px;
   height: 34px;
   user-select: none;
   flex-shrink: 0;
 }
+.inf-btn--pair { grid-template-columns: 1fr 1fr; width: 80px; }
+.inf-btn--pair.compact { width: 72px; height: 30px; }
+.inf-btn--triple { grid-template-columns: 38px 40px 38px; width: 116px; }
 
-.infinity-pair-btn.compact {
-  width: 72px;
-  height: 30px;
-}
-
-.infinity-pair-fill {
-  opacity: 0.62;
-  transition: opacity 0.25s ease, filter 0.25s ease;
-}
-
-.infinity-pair-btn[data-side="left"] .infinity-pair-fill-left {
+.inf-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.inf-fill { opacity: 0.62; transition: opacity 0.25s ease, filter 0.25s ease; }
+.inf-btn[data-side="0"] .inf-fill[data-idx="0"],
+.inf-btn[data-side="1"] .inf-fill[data-idx="1"],
+.inf-btn[data-side="2"] .inf-fill[data-idx="2"] {
   opacity: 1;
-  filter: drop-shadow(0 2px 7px var(--inf-left-glow, rgba(56, 189, 248, 0.5)));
+  filter: drop-shadow(0 2px 7px var(--inf-active-glow, rgba(56, 189, 248, 0.5)));
 }
 
-.infinity-pair-btn[data-side="right"] .infinity-pair-fill-right {
-  opacity: 1;
-  filter: drop-shadow(0 2px 7px var(--inf-right-glow, rgba(16, 185, 129, 0.5)));
-}
-
-.infinity-pair-loop {
+.inf-track { fill: none; stroke: rgba(255, 255, 255, 0.24); stroke-width: 1.25; }
+.inf-loop {
   fill: none;
   stroke: var(--inf-loop-stroke, #38bdf8);
   stroke-width: 1.9;
   stroke-linecap: round;
-  stroke-dasharray: 24 176;
-  animation: infinityFlow 2.8s linear infinite;
   opacity: 0.95;
   transition: stroke 0.25s ease;
 }
+.inf-btn--pair .inf-loop { stroke-dasharray: 24 176; animation: infFlowPair 2.8s linear infinite; }
+.inf-btn--triple .inf-loop { stroke-dasharray: 28 272; animation: infFlowTriple 3.4s linear infinite; }
+.inf-btn.is-sending .inf-loop { animation-duration: 0.95s; opacity: 1; }
+@keyframes infFlowPair { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -200; } }
+@keyframes infFlowTriple { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -300; } }
 
-.infinity-pair-btn.is-sending .infinity-pair-loop {
-  animation-duration: 0.9s;
-  opacity: 1;
+.inf-half {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.15s ease;
+  padding: 0;
 }
-
-.infinity-pair-half[data-pair-side="left"] { padding-right: 3px; }
-.infinity-pair-half[data-pair-side="right"] { padding-left: 3px; }
-
-.infinity-pair-btn[data-side="left"] .infinity-pair-half[data-pair-side="left"],
-.infinity-pair-btn[data-side="right"] .infinity-pair-half[data-pair-side="right"] {
-  color: #ffffff;
-  transform: scale(1.06);
-}
+.inf-half[data-idx="0"] { padding-right: 3px; }
+.inf-btn--pair .inf-half[data-idx="1"],
+.inf-btn--triple .inf-half[data-idx="2"] { padding-left: 3px; }
+.inf-half[data-optical-send="1"] svg { transform: translate(-0.5px, 0.5px); }
+.inf-btn[data-side="0"] .inf-half[data-idx="0"],
+.inf-btn[data-side="1"] .inf-half[data-idx="1"],
+.inf-btn[data-side="2"] .inf-half[data-idx="2"] { color: #ffffff; transform: scale(1.06); }
+.inf-half:disabled { cursor: wait; opacity: 0.75; }

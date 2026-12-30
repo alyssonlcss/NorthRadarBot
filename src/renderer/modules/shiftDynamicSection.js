@@ -6,6 +6,7 @@
  */
 
 const { icon } = require('./uiIcons');
+const { buildInfinityPair, bindInfinityHover, setInfinitySide } = require('./infinityButtons');
 
 function buildDynamicModeHtml() {
   return `
@@ -17,26 +18,14 @@ function buildDynamicModeHtml() {
         </div>
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
-          <div id="shiftDynInfinitySend" class="infinity-send-btn" data-side="test" role="group" aria-label="Disparar envio dinâmico (Teste ou Principal)">
-            <svg class="infinity-send-svg" viewBox="0 0 80 34" aria-hidden="true">
-              <defs>
-                <linearGradient id="infGradTest" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#2563eb" />
-                  <stop offset="100%" stop-color="#0ea5e9" />
-                </linearGradient>
-                <linearGradient id="infGradMain" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#059669" />
-                  <stop offset="100%" stop-color="#10b981" />
-                </linearGradient>
-              </defs>
-              <path class="infinity-fill-left" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 Z" />
-              <path class="infinity-fill-right" d="M 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
-              <path class="infinity-send-track" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
-              <path class="infinity-send-loop" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
-            </svg>
-            <button type="button" class="infinity-send-half" data-target="test" title="Testar envio dinâmico no Grupo de Teste" aria-label="Testar envio no Grupo de Teste">${icon('flask', 13)}</button>
-            <button type="button" class="infinity-send-half" data-target="main" title="Enviar agora no Grupo Principal (valendo)" aria-label="Enviar agora no Grupo Principal">${icon('send', 13)}</button>
-          </div>
+          ${buildInfinityPair({
+            id: 'shiftDynInfinitySend',
+            uid: 'shift_dyn',
+            left: { icon: 'flask', color: 'blue', title: 'Testar envio dinâmico no Grupo de Teste', attrs: 'data-target="test"' },
+            right: { icon: 'send', color: 'green', title: 'Enviar agora no Grupo Principal (valendo)', attrs: 'data-target="main"' },
+            initialSide: 'left',
+            ariaLabel: 'Disparar envio dinâmico (Teste ou Principal)'
+          })}
         </div>
       </div>
 
@@ -233,14 +222,11 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
 
   const infWrap = document.getElementById('shiftDynInfinitySend');
   if (infWrap) {
-    const halves = infWrap.querySelectorAll('.infinity-send-half');
+    bindInfinityHover(infWrap.parentElement);
+    const halves = infWrap.querySelectorAll('.inf-half');
     let isSending = false;
 
     halves.forEach((halfBtn) => {
-      halfBtn.addEventListener('mouseenter', () => {
-        if (!isSending) infWrap.dataset.side = halfBtn.dataset.target === 'main' ? 'main' : 'test';
-      });
-
       halfBtn.addEventListener('click', async () => {
         if (isSending) return;
         const targetMode = halfBtn.dataset.target === 'main' ? 'main' : 'test';
@@ -249,7 +235,7 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
         const origHtml = halfBtn.innerHTML;
 
         isSending = true;
-        infWrap.dataset.side = targetMode;
+        setInfinitySide(infWrap, targetMode === 'main' ? 1 : 0);
         infWrap.classList.add('is-sending');
         halves.forEach((h) => { h.disabled = true; });
         halfBtn.innerHTML = `${icon('loader', 13, 'spin')}`;

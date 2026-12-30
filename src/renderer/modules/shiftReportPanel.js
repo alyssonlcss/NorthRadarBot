@@ -468,10 +468,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     await saveShiftReportConfig(true);
     const sched = localSchedules[idx];
     const orig = btn.innerHTML;
-    const triWrap = btn.closest('.tri-infinity-btn');
+    const triWrap = btn.closest('.inf-btn');
     btn.disabled = true;
     btn.innerHTML = `${icon('loader', 13, 'spin')}`;
-    if (triWrap) { triWrap.dataset.side = 'send'; triWrap.classList.add('is-sending'); }
+    if (triWrap) { triWrap.dataset.side = '1'; triWrap.classList.add('is-sending'); }
     try {
       const res = await ipcRenderer.invoke('shift-report-send-now', { schedule: sched, polos: getSelectedPolos() });
       const statusEl = document.getElementById('shiftPreviewStatus');

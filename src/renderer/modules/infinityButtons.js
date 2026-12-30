@@ -1,9 +1,8 @@
 /**
  * infinityButtons.js
  *
- * Construtor reutilizável para botões no formato infinito duplo (80 × 34)
- * com preenchimento colorido nas duas alças e feixe luminoso animado que
- * acompanha a cor do lado onde o mouse está.
+ * Construtor unificado para botões no formato infinito duplo (80 × 34)
+ * e triplo (116 × 34), compartilhando classes de design e paletas.
  */
 
 const { icon } = require('./uiIcons');
@@ -16,73 +15,114 @@ const INFINITY_PALETTES = {
   indigo: { c1: '#4f46e5', c2: '#6366f1', stroke: '#818cf8', glow: 'rgba(129, 140, 248, 0.5)' }
 };
 
+const PAIR_PATHS = {
+  viewBox: '0 0 80 34',
+  fills: [
+    'M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 Z',
+    'M 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z'
+  ],
+  loop: 'M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z'
+};
+
+const TRIPLE_PATHS = {
+  viewBox: '0 0 116 34',
+  fills: [
+    'M 39 17 C 33.5 8, 26.5 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 26.5 31.5, 33.5 26, 39 17 Z',
+    'M 39 17 C 44.5 7, 50.5 2.5, 58 2.5 C 65.5 2.5, 71.5 7, 77 17 C 71.5 27, 65.5 31.5, 58 31.5 C 50.5 31.5, 44.5 27, 39 17 Z',
+    'M 77 17 C 82.5 8, 89.5 2.5, 97.5 2.5 C 106.5 2.5, 113 8.8, 113 17 C 113 25.2, 106.5 31.5, 97.5 31.5 C 89.5 31.5, 82.5 26, 77 17 Z'
+  ],
+  loop: 'M 39 17 C 33.5 8, 26.5 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 26.5 31.5, 33.5 26, 39 17 C 44.5 7, 50.5 2.5, 58 2.5 C 65.5 2.5, 71.5 7, 77 17 C 82.5 26, 89.5 31.5, 97.5 31.5 C 106.5 31.5, 113 25.2, 113 17 C 113 8.8, 106.5 2.5, 97.5 2.5 C 89.5 2.5, 82.5 8, 77 17 C 71.5 27, 65.5 31.5, 58 31.5 C 50.5 31.5, 44.5 27, 39 17 Z'
+};
+
 let seq = 0;
 
-function buildInfinityPair({
+function buildInfinityGroup({
   id = '',
   uid = '',
-  left = {},
-  right = {},
-  initialSide = 'left',
+  items = [],
+  initialIndex = 0,
   ariaLabel = 'Ações',
   extraClass = ''
 }) {
-  const safeUid = uid || `infp_${++seq}`;
-  const lp = INFINITY_PALETTES[left.color] || INFINITY_PALETTES.blue;
-  const rp = INFINITY_PALETTES[right.color] || INFINITY_PALETTES.green;
-  const initSide = initialSide === 'right' ? 'right' : 'left';
-  const initStroke = initSide === 'right' ? rp.stroke : lp.stroke;
+  const isTriple = items.length === 3;
+  const geom = isTriple ? TRIPLE_PATHS : PAIR_PATHS;
+  const safeUid = uid || `inf_${++seq}`;
+  const palettes = items.map((it) => INFINITY_PALETTES[it.color] || INFINITY_PALETTES.blue);
+  const initIdx = Math.max(0, Math.min(items.length - 1, Number(initialIndex) || 0));
+  const initPal = palettes[initIdx];
 
-  const leftAttrs = [
-    left.id ? `id="${left.id}"` : '',
-    left.title ? `title="${left.title}" aria-label="${left.title}"` : '',
-    left.attrs || ''
-  ].filter(Boolean).join(' ');
+  const defsHtml = palettes.map((p, i) => (
+    `<linearGradient id="ig_${safeUid}_${i}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${p.c1}" /><stop offset="100%" stop-color="${p.c2}" /></linearGradient>`
+  )).join('');
 
-  const rightAttrs = [
-    right.id ? `id="${right.id}"` : '',
-    right.title ? `title="${right.title}" aria-label="${right.title}"` : '',
-    right.attrs || ''
-  ].filter(Boolean).join(' ');
+  const fillsHtml = geom.fills.map((d, i) => (
+    `<path class="inf-fill" data-idx="${i}" fill="url(#ig_${safeUid}_${i})" d="${d}" />`
+  )).join('');
 
+  const buttonsHtml = items.map((it, i) => {
+    const p = palettes[i];
+    const optSend = it.icon === 'send' ? 'data-optical-send="1"' : '';
+    const attrs = [
+      it.id ? `id="${it.id}"` : '',
+      it.title ? `title="${it.title}" aria-label="${it.title}"` : '',
+      `data-idx="${i}"`,
+      `data-stroke="${p.stroke}"`,
+      `data-glow="${p.glow}"`,
+      optSend,
+      it.attrs || ''
+    ].filter(Boolean).join(' ');
+    return `<button type="button" class="inf-half ${it.className || ''}" ${attrs}>${icon(it.icon, it.iconSize || 13)}</button>`;
+  }).join('');
+
+  const cls = ['inf-btn', isTriple ? 'inf-btn--triple' : 'inf-btn--pair', extraClass].filter(Boolean).join(' ');
   const wrapIdAttr = id ? `id="${id}"` : '';
-  const cls = ['infinity-pair-btn', extraClass].filter(Boolean).join(' ');
 
   return `
-    <div ${wrapIdAttr} class="${cls}" data-side="${initSide}" data-left-stroke="${lp.stroke}" data-right-stroke="${rp.stroke}" style="--inf-left-glow:${lp.glow}; --inf-right-glow:${rp.glow}; --inf-loop-stroke:${initStroke};" role="group" aria-label="${ariaLabel}">
-      <svg class="infinity-send-svg" viewBox="0 0 80 34" aria-hidden="true">
-        <defs>
-          <linearGradient id="igL_${safeUid}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${lp.c1}" /><stop offset="100%" stop-color="${lp.c2}" /></linearGradient>
-          <linearGradient id="igR_${safeUid}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${rp.c1}" /><stop offset="100%" stop-color="${rp.c2}" /></linearGradient>
-        </defs>
-        <path class="infinity-pair-fill infinity-pair-fill-left" fill="url(#igL_${safeUid})" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 Z" />
-        <path class="infinity-pair-fill infinity-pair-fill-right" fill="url(#igR_${safeUid})" d="M 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
-        <path class="infinity-send-track" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
-        <path class="infinity-pair-loop" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
+    <div ${wrapIdAttr} class="${cls}" data-side="${initIdx}" style="--inf-loop-stroke:${initPal.stroke}; --inf-active-glow:${initPal.glow};" role="group" aria-label="${ariaLabel}">
+      <svg class="inf-svg" viewBox="${geom.viewBox}" aria-hidden="true">
+        <defs>${defsHtml}</defs>
+        ${fillsHtml}
+        <path class="inf-track" d="${geom.loop}" />
+        <path class="inf-loop" d="${geom.loop}" />
       </svg>
-      <button type="button" class="infinity-send-half infinity-pair-half ${left.className || ''}" data-pair-side="left" ${leftAttrs}>${icon(left.icon, left.iconSize || 13)}</button>
-      <button type="button" class="infinity-send-half infinity-pair-half ${right.className || ''}" data-pair-side="right" ${rightAttrs}>${icon(right.icon, right.iconSize || 13)}</button>
+      ${buttonsHtml}
     </div>
   `;
 }
 
-function setInfinityPairSide(wrap, side) {
+function buildInfinityPair({ id, uid, left, right, initialSide = 'left', ariaLabel, extraClass }) {
+  return buildInfinityGroup({
+    id,
+    uid,
+    items: [left || {}, right || {}],
+    initialIndex: initialSide === 'right' ? 1 : 0,
+    ariaLabel,
+    extraClass
+  });
+}
+
+function buildInfinityTriple({ id, uid, items, initialIndex = 1, ariaLabel, extraClass }) {
+  return buildInfinityGroup({ id, uid, items, initialIndex, ariaLabel, extraClass });
+}
+
+function setInfinitySide(wrap, indexOrSide) {
   if (!wrap) return;
-  const s = side === 'right' ? 'right' : 'left';
-  wrap.dataset.side = s;
-  const stroke = s === 'right' ? wrap.dataset.rightStroke : wrap.dataset.leftStroke;
-  if (stroke) wrap.style.setProperty('--inf-loop-stroke', stroke);
+  const idx = indexOrSide === 'right' ? 1 : indexOrSide === 'left' ? 0 : Number(indexOrSide) || 0;
+  const btn = wrap.querySelector(`.inf-half[data-idx="${idx}"]`);
+  wrap.dataset.side = String(idx);
+  if (btn?.dataset?.stroke) wrap.style.setProperty('--inf-loop-stroke', btn.dataset.stroke);
+  if (btn?.dataset?.glow) wrap.style.setProperty('--inf-active-glow', btn.dataset.glow);
 }
 
 function bindInfinityHover(root = document) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
-  root.querySelectorAll('.infinity-pair-btn').forEach((wrap) => {
+  root.querySelectorAll('.inf-btn').forEach((wrap) => {
     if (wrap.dataset.infHoverBound === '1') return;
     wrap.dataset.infHoverBound = '1';
-    wrap.querySelectorAll('.infinity-pair-half').forEach((btn) => {
+    wrap.querySelectorAll('.inf-half').forEach((btn) => {
       btn.addEventListener('mouseenter', () => {
         if (!wrap.classList.contains('is-sending')) {
-          setInfinityPairSide(wrap, btn.dataset.pairSide);
+          setInfinitySide(wrap, btn.dataset.idx);
         }
       });
     });
@@ -91,6 +131,8 @@ function bindInfinityHover(root = document) {
 
 module.exports = {
   buildInfinityPair,
-  setInfinityPairSide,
+  buildInfinityTriple,
+  setInfinitySide,
+  setInfinityPairSide: setInfinitySide,
   bindInfinityHover
 };
