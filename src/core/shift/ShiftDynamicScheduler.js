@@ -155,6 +155,11 @@ function resolveDynamicMode(ratio, rawConfig) {
   };
 }
 
+function resolveDynamicForecastShift(now = new Date()) {
+  const hour = now.getHours();
+  return (hour >= 15 && hour < 22) ? 'D' : 'C';
+}
+
 class ShiftDynamicScheduler {
   constructor(reporter, configStore, openviewClient) {
     this._reporter = reporter;
@@ -301,12 +306,13 @@ class ShiftDynamicScheduler {
 
     const ratioStr = status.ratio.toFixed(2).replace('.', ',');
     const freqLabel = status.intervalMinutes === 60 ? '1h/1h' : '3h/3h';
+    const forecastShift = resolveDynamicForecastShift(new Date(now));
     const dynamicSchedule = {
       id: `dynamic_${status.mode}`,
       label: `Contingência ${freqLabel} (Índice ${ratioStr})`,
       time: '',
-      includeForecast: false,
-      forecastShift: ''
+      includeForecast: true,
+      forecastShift
     };
 
     this._store.addLog(
@@ -341,12 +347,13 @@ class ShiftDynamicScheduler {
   async sendTestDispatch(polos, cfg) {
     const status = await this.evaluateGlobal(polos, cfg, { forceRefresh: true });
     const ratioStr = Number(status.ratio || 0).toFixed(2).replace('.', ',');
+    const forecastShift = resolveDynamicForecastShift(new Date());
     const testSchedule = {
       id: 'dynamic_test',
       label: `Contingência • Teste (Índice ${ratioStr})`,
       time: '',
-      includeForecast: false,
-      forecastShift: ''
+      includeForecast: true,
+      forecastShift
     };
 
     this._store.addLog(
@@ -372,5 +379,6 @@ module.exports = {
   isActiveWithoutEndDate,
   countUniqueActiveIncidences,
   resolveDynamicMode,
+  resolveDynamicForecastShift,
   ShiftDynamicScheduler
 };

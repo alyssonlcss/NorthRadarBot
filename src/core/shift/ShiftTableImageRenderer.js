@@ -79,7 +79,7 @@ function formatPairCell(a, b, activeClass) {
   const numB = Number(b || 0);
   const clsA = numA > 0 ? activeClass : 'col-zero';
   const clsB = numB > 0 ? activeClass : 'col-zero';
-  return `<span class="${clsA}">${numA}</span><span class="slash">/</span><span class="${clsB}">${numB}</span>`;
+  return `<span class="${clsA}">${numA}</span><span class="slash">|</span><span class="${clsB}">${numB}</span>`;
 }
 
 function buildShiftReportHtml(report) {
@@ -89,15 +89,22 @@ function buildShiftReportHtml(report) {
   const rtTotal = (rt.emergencyTotal || 0) + (rt.extrasTotal || 0);
 
   const extrasCols = buildUnifiedExtrasColumns(bases);
+  const activeExtraLabels = [
+    ...(extrasCols.hasManut ? ['Manutenção'] : []),
+    ...extrasCols.otherCols.map((c) => c.tipo)
+  ];
+  const extrasKpiSub = activeExtraLabels.length > 0
+    ? activeExtraLabels.join(' | ')
+    : 'Nenhuma extra em turno';
   const totalDataCols = 3 + (extrasCols.hasManut ? 1 : 0) + extrasCols.otherCols.length;
   const width = totalDataCols > 5 ? Math.min(1140, 860 + (totalDataCols - 5) * 90) : 860;
   const compact = totalDataCols >= 7;
 
   const manutThHtml = extrasCols.hasManut
-    ? `<th class="col-num"><div>Manutenção</div><div class="th-sub">Leve / Pes.</div></th>`
+    ? `<th class="col-num"><div class="th-main">Manutenção</div><div class="th-sub">Leve | Pes.</div></th>`
     : '';
   const otherThHtml = extrasCols.otherCols
-    .map((c) => `<th class="col-num">${escapeHtml(c.tipo)}</th>`)
+    .map((c) => `<th class="col-num"><div class="th-main">${escapeHtml(c.tipo)}</div></th>`)
     .join('');
 
   const rowsHtml = bases.map((b) => {
@@ -238,18 +245,22 @@ function buildShiftReportHtml(report) {
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.25px;
-    padding: 12px 8px;
+    padding: 12px 8px 10px;
     border-bottom: 2px solid #cbd5e1;
     white-space: nowrap;
-    vertical-align: middle;
+    vertical-align: top;
+  }
+  .th-main {
+    line-height: 1.15;
   }
   .th-sub {
-    font-size: ${compact ? '11.5px' : '12.5px'};
+    font-size: ${compact ? '11px' : '12px'};
     font-weight: 700;
     color: #475569;
     text-transform: none;
     letter-spacing: 0.1px;
-    margin-top: 2px;
+    margin-top: 3px;
+    line-height: 1.1;
   }
   tbody td {
     padding: 13px 8px;
@@ -308,7 +319,7 @@ function buildShiftReportHtml(report) {
       <div class="kpi">
         <div class="kpi-label">Extras em Turno</div>
         <div class="kpi-val val-extra">${rt.extrasTotal}</div>
-        <div class="kpi-sub">Manutenção / Poda / Apoio</div>
+        <div class="kpi-sub">${escapeHtml(extrasKpiSub)}</div>
       </div>
     </div>
 
@@ -317,9 +328,9 @@ function buildShiftReportHtml(report) {
       <table>
         <thead>
           <tr>
-            <th class="col-base">Base</th>
-            <th class="col-num">Total</th>
-            <th class="col-num"><div>Emergência</div><div class="th-sub">Próp. / Parc.</div></th>
+            <th class="col-base"><div class="th-main">Base</div></th>
+            <th class="col-num"><div class="th-main">Total</div></th>
+            <th class="col-num"><div class="th-main">Emergência</div><div class="th-sub">Próp. | Parc.</div></th>
             ${manutThHtml}
             ${otherThHtml}
           </tr>
