@@ -1,0 +1,350 @@
+/**
+ * ShiftDynamicScheduler
+ *
+ * Avalia o índice global (somando todos os polos monitorados):
+ *   índice = incidências ativas e sem data fim ÷ total de equipes em turno (Emergenciais + Extras)
+ *
+ * Regras de disparo dinâmico da Regra 9:
+ * - Normal (índice <= threshold3h, padrão 4,0): apenas horários programados fixos.
+ * - Contingência 3h (índice > threshold3h e < threshold1h): disparos extras a cada 3h a partir do último envio.
+ * - Contingência 1h (índice >= threshold1h, padrão 5,0): disparos extras a cada 1h a partir do último envio.
+ *
+ * Os horários fixos programados (com previsão do próximo turno) continuam ativos normalmente
+ * e também atualizam o timestamp do último envio.
+ */
+
+const { isSourceGloballyEnabled } = require('../config/DataSourcesConfig');
+const { formatDateTimeBr } = require('./ShiftReportFormatter');
+
+const DEFAULT_DYNAMIC_CONFIG = {
+  enabled: true,
+  threshold3h: 4.0,
+  threshold1h: 5.0
+};
+
+const INACTIVE_STATUS_SET = new Set([
+  'PROGRAMADO',
+  'PROGRAMADA',
+  'COMPLEMENTADO',
+  'COMPLEMENTADA',
+  'FINALIZADO',
+  'FINALIZADA',
+  'ENCERRADO',
+  'ENCERRADA',
+  'CONCLUIDO',
+  'CONCLUIDA',
+  'FECHADO',
+  'FECHADA',
+  'CANCELADO',
+  'CANCELADA',
+  'ANULADO',
+  'ANULADA'
+]);
+
+const END_DATE_FIELDS = [
+  'dataFim',
+  'dataFinal',
+  'data_fim',
+  'dataEncerramento',
+  'dataConclusao',
+  'dataHoraFim',
+  'dtFim',
+  'fim'
+];
+
+function normalizeDynamicConfig(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const t3 = Number(src.threshold3h);
+  const t1 = Number(src.threshold1h);
+  return {
+    enabled: src.enabled !== false,
+    threshold3h: Number.isFinite(t3) && t3 > 0 ? t3 : DEFAULT_DYNAMIC_CONFIG.threshold3h,
+    threshold1h: Number.isFinite(t1) && t1 > 0 ? t1 : DEFAULT_DYNAMIC_CONFIG.threshold1h
+  };
+}
+
+function hasValidEndDate(inc) {
+  if (!inc || typeof inc !== 'object') return false;
+  for (const field of END_DATE_FIELDS) {
+    const val = inc[field];
+    if (val === null || val === undefined) continue;
+    const str = String(val).trim();
+    if (!str || str === '-' || str === '—' || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') {
+      continue;
+    }
+    // Ignora datas sentinela vazias de APIs .NET/SQL (ex.: 0001-01-01, 1900-01-01)
+    if (/^(0001|1900)-01-01/.test(str)) continue;
+    return true;
+  }
+  return false;
+}
+
+function isActiveWithoutEndDate(inc) {
+  if (!inc || typeof inc !== 'object') return false;
+  if (hasValidEndDate(inc)) return false;
+
+  const estado = String(inc.estado || inc.status || '').trim().toUpperCase();
+  if (estado) {
+    if (INACTIVE_STATUS_SET.has(estado)) return false;
+    if (estado !== 'ACTIVO' && estado !== 'ATIVO') return false;
+  } else if (inc.isProgramada) {
+    return false;
+  }
+
+  return true;
+}
+
+function countUniqueActiveIncidences(incidenciasByPolo = []) {
+  const seenKeys = new Set();
+  let count = 0;
+
+  for (const { polo, items } of incidenciasByPolo) {
+    if (!Array.isArray(items)) continue;
+    for (let i = 0; i < items.length; i++) {
+      const inc = items[i];
+      if (!isActiveWithoutEndDate(inc)) continue;
+      const rawOrdem = String(inc.ordem || inc.numero || inc.id || '').trim().toUpperCase();
+      const key = rawOrdem ? (rawOrdem.replace(/^0+/, '') || rawOrdem) : `${polo}#${i}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      count++;
+    }
+  }
+
+  return count;
+}
+
+function resolveDynamicMode(ratio, rawConfig) {
+  const cfg = normalizeDynamicConfig(rawConfig);
+  if (!cfg.enabled) {
+    return {
+      mode: 'disabled',
+      label: 'Desativado (somente horários fixos)',
+      intervalMinutes: null,
+      threshold3h: cfg.threshold3h,
+      threshold1h: cfg.threshold1h
+    };
+  }
+
+  if (ratio >= cfg.threshold1h) {
+    return {
+      mode: 'every_1h',
+      label: 'Contingência 1h/1h',
+      intervalMinutes: 60,
+      threshold3h: cfg.threshold3h,
+      threshold1h: cfg.threshold1h
+    };
+  }
+
+  if (ratio > cfg.threshold3h) {
+    return {
+      mode: 'every_3h',
+      label: 'Contingência 3h/3h',
+      intervalMinutes: 180,
+      threshold3h: cfg.threshold3h,
+      threshold1h: cfg.threshold1h
+    };
+  }
+
+  return {
+    mode: 'normal',
+    label: 'Normal (horários programados)',
+    intervalMinutes: null,
+    threshold3h: cfg.threshold3h,
+    threshold1h: cfg.threshold1h
+  };
+}
+
+class ShiftDynamicScheduler {
+  constructor(reporter, configStore, openviewClient) {
+    this._reporter = reporter;
+    this._store = configStore;
+    this._openview = openviewClient || null;
+    this._lastEvalAt = 0;
+    this._lastStatus = null;
+    this._lastLoggedMode = null;
+  }
+
+  getLastStatus() {
+    return this._lastStatus;
+  }
+
+  async _getIncidenciasForPolo(polo, cfg, forceRefresh = false) {
+    const pKey = String(polo || '').trim().toUpperCase();
+    const cached = this._reporter && this._reporter._lastIncidenciasByPolo
+      ? this._reporter._lastIncidenciasByPolo.get(pKey)
+      : null;
+
+    if (!forceRefresh && cached && (Date.now() - cached.fetchedAt < 10 * 60 * 1000)) {
+      return cached.items;
+    }
+
+    if (this._openview && isSourceGloballyEnabled(cfg, 'openview') && typeof this._openview.getIncidencias === 'function') {
+      try {
+        const items = await this._openview.getIncidencias(pKey);
+        if (Array.isArray(items) && this._reporter && this._reporter._lastIncidenciasByPolo) {
+          this._reporter._lastIncidenciasByPolo.set(pKey, { fetchedAt: Date.now(), items });
+        }
+        return Array.isArray(items) ? items : [];
+      } catch (err) {
+        this._store.addLog('WARN', `[Equipes em Turno • Dinâmico] Falha ao consultar incidências Openview (${pKey}): ${err.message}`);
+      }
+    }
+
+    return cached ? cached.items : [];
+  }
+
+  async evaluateGlobal(polos, cfg, options = {}) {
+    const targetPolos = (Array.isArray(polos) && polos.length > 0)
+      ? polos.map((p) => String(p).trim().toUpperCase()).filter(Boolean)
+      : ['ATLANTICO'];
+
+    const sr = (cfg && cfg.shiftReport) || {};
+    const dynCfg = normalizeDynamicConfig(sr.dynamicMode);
+    const incidenciasByPolo = [];
+    const byPolo = [];
+    let totalTeamsOnShift = 0;
+
+    for (const polo of targetPolos) {
+      const incItems = await this._getIncidenciasForPolo(polo, cfg, Boolean(options.forceRefresh));
+      incidenciasByPolo.push({ polo, items: incItems });
+
+      let teamsTotal = 0;
+      let emergencyTotal = 0;
+      let extrasTotal = 0;
+      try {
+        const report = await this._reporter.collectPoloReport(polo, null, {
+          includeImage: false,
+          recordAudit: false,
+          openviewIncidencias: incItems
+        });
+        emergencyTotal = Number((report && report.realtime && report.realtime.emergencyTotal) || 0);
+        extrasTotal = Number((report && report.realtime && report.realtime.extrasTotal) || 0);
+        teamsTotal = emergencyTotal + extrasTotal;
+      } catch (err) {
+        this._store.addLog('WARN', `[Equipes em Turno • Dinâmico] Falha ao contar equipes do polo ${polo}: ${err.message}`);
+      }
+
+      totalTeamsOnShift += teamsTotal;
+      const poloActiveInc = countUniqueActiveIncidences([{ polo, items: incItems }]);
+      byPolo.push({
+        polo,
+        activeIncidences: poloActiveInc,
+        emergencyTotal,
+        extrasTotal,
+        teamsTotal
+      });
+    }
+
+    const totalActiveIncidences = countUniqueActiveIncidences(incidenciasByPolo);
+    const ratio = totalTeamsOnShift > 0 ? Number((totalActiveIncidences / totalTeamsOnShift).toFixed(2)) : 0;
+    const modeInfo = resolveDynamicMode(ratio, dynCfg);
+    const lastDispatchAt = (this._store && typeof this._store.getShiftLastDispatchAt === 'function')
+      ? this._store.getShiftLastDispatchAt()
+      : 0;
+
+    const nextDispatchAt = (modeInfo.intervalMinutes && lastDispatchAt > 0)
+      ? lastDispatchAt + (modeInfo.intervalMinutes * 60 * 1000)
+      : null;
+
+    const now = Date.now();
+    this._lastEvalAt = now;
+    this._lastStatus = {
+      evaluatedAt: new Date(now).toISOString(),
+      evaluatedAtLabel: formatDateTimeBr(new Date(now)),
+      polos: targetPolos,
+      byPolo,
+      totalActiveIncidences,
+      totalTeamsOnShift,
+      ratio,
+      enabled: dynCfg.enabled,
+      threshold3h: dynCfg.threshold3h,
+      threshold1h: dynCfg.threshold1h,
+      mode: modeInfo.mode,
+      modeLabel: modeInfo.label,
+      intervalMinutes: modeInfo.intervalMinutes,
+      lastDispatchAt: lastDispatchAt || null,
+      lastDispatchAtLabel: lastDispatchAt ? formatDateTimeBr(new Date(lastDispatchAt)) : null,
+      nextDispatchAt,
+      nextDispatchAtLabel: nextDispatchAt ? formatDateTimeBr(new Date(nextDispatchAt)) : null
+    };
+
+    return this._lastStatus;
+  }
+
+  async tickDynamic(polos, cfg) {
+    const sr = (cfg && cfg.shiftReport) || {};
+    const dynCfg = normalizeDynamicConfig(sr.dynamicMode);
+    if (!dynCfg.enabled) return;
+
+    // Evita consultar fontes a cada 30s; reavalia no máximo a cada ciclo (mín. 2 min)
+    const minEvalIntervalMs = Math.max(2, Number(cfg.cycleMinutes || 3)) * 60 * 1000;
+    if (Date.now() - this._lastEvalAt < minEvalIntervalMs) return;
+
+    const status = await this.evaluateGlobal(polos, cfg, { forceRefresh: false });
+
+    if (this._lastLoggedMode !== status.mode) {
+      this._lastLoggedMode = status.mode;
+      const ratioStr = status.ratio.toFixed(2).replace('.', ',');
+      this._store.addLog(
+        'INFO',
+        `📊 [Equipes em Turno • Dinâmico] Modo: ${status.modeLabel} | Índice Global: ${ratioStr} (${status.totalActiveIncidences} incidências ativas sem data fim ÷ ${status.totalTeamsOnShift} equipes em turno).`
+      );
+    }
+
+    if (!status.intervalMinutes) return;
+
+    const now = Date.now();
+    const intervalMs = status.intervalMinutes * 60 * 1000;
+    const lastDispatchAt = status.lastDispatchAt || 0;
+    if (lastDispatchAt > 0 && (now - lastDispatchAt) < intervalMs) return;
+
+    const ratioStr = status.ratio.toFixed(2).replace('.', ',');
+    const freqLabel = status.intervalMinutes === 60 ? '1h/1h' : '3h/3h';
+    const dynamicSchedule = {
+      id: `dynamic_${status.mode}`,
+      label: `Contingência ${freqLabel} (Índice ${ratioStr})`,
+      time: '',
+      includeForecast: false,
+      forecastShift: ''
+    };
+
+    this._store.addLog(
+      'ALERT',
+      `⚡ [Equipes em Turno • Dinâmico] Disparando envio automático (${freqLabel}) | Índice Global: ${ratioStr} (${status.totalActiveIncidences} inc. ÷ ${status.totalTeamsOnShift} eq.).`
+    );
+
+    let anySuccess = false;
+    for (const polo of status.polos) {
+      const result = await this._reporter.dispatchScheduleForPolo(polo, dynamicSchedule);
+      if (result && result.ok) {
+        anySuccess = true;
+      } else {
+        this._store.addLog('WARN', `[Equipes em Turno • Dinâmico] Falha ao enviar Polo ${polo}: ${(result && result.error) || 'erro desconhecido'}`);
+      }
+    }
+
+    if (anySuccess) {
+      const doneTs = Date.now();
+      if (this._store && typeof this._store.setShiftLastDispatchAt === 'function') {
+        this._store.setShiftLastDispatchAt(doneTs);
+      }
+      if (this._lastStatus) {
+        this._lastStatus.lastDispatchAt = doneTs;
+        this._lastStatus.lastDispatchAtLabel = formatDateTimeBr(new Date(doneTs));
+        this._lastStatus.nextDispatchAt = doneTs + intervalMs;
+        this._lastStatus.nextDispatchAtLabel = formatDateTimeBr(new Date(doneTs + intervalMs));
+      }
+    }
+  }
+}
+
+module.exports = {
+  DEFAULT_DYNAMIC_CONFIG,
+  normalizeDynamicConfig,
+  hasValidEndDate,
+  isActiveWithoutEndDate,
+  countUniqueActiveIncidences,
+  resolveDynamicMode,
+  ShiftDynamicScheduler
+};

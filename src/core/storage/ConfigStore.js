@@ -93,7 +93,12 @@ class ConfigStore {
         { id: 'turno_b', label: 'Turno B (Manhã)', time: '10:00', includeForecast: true, forecastShift: 'C' },
         { id: 'turno_c', label: 'Turno C (Tarde)', time: '15:30', includeForecast: true, forecastShift: 'D' }
       ],
-      forecasts: {}
+      forecasts: {},
+      dynamicMode: {
+        enabled: true,
+        threshold3h: 4.0,
+        threshold1h: 5.0
+      }
     };
   }
 
@@ -119,12 +124,20 @@ class ConfigStore {
       };
       const defShift = this._defaultShiftReport();
       const curShift = parsed.shiftReport || {};
+      const curDyn = (curShift.dynamicMode && typeof curShift.dynamicMode === 'object') ? curShift.dynamicMode : {};
+      const t3 = Number(curDyn.threshold3h);
+      const t1 = Number(curDyn.threshold1h);
       parsed.shiftReport = {
         enabled: Boolean(curShift.enabled),
         groupName: typeof curShift.groupName === 'string' ? curShift.groupName : '',
         mentions: typeof curShift.mentions === 'string' ? curShift.mentions : '',
         schedules: Array.isArray(curShift.schedules) ? curShift.schedules : defShift.schedules,
-        forecasts: (curShift.forecasts && typeof curShift.forecasts === 'object') ? curShift.forecasts : {}
+        forecasts: (curShift.forecasts && typeof curShift.forecasts === 'object') ? curShift.forecasts : {},
+        dynamicMode: {
+          enabled: curDyn.enabled !== false,
+          threshold3h: Number.isFinite(t3) && t3 > 0 ? t3 : defShift.dynamicMode.threshold3h,
+          threshold1h: Number.isFinite(t1) && t1 > 0 ? t1 : defShift.dynamicMode.threshold1h
+        }
       };
       parsed.sources = normalizeSourcesConfig(parsed.sources);
       return parsed;
@@ -192,6 +205,10 @@ class ConfigStore {
               forecasts: {
                 ...((current.shiftReport && current.shiftReport.forecasts) || {}),
                 ...((newConfig.shiftReport && newConfig.shiftReport.forecasts) || {})
+              },
+              dynamicMode: {
+                ...((current.shiftReport && current.shiftReport.dynamicMode) || this._defaultShiftReport().dynamicMode),
+                ...((newConfig.shiftReport && newConfig.shiftReport.dynamicMode) || {})
               }
             }
           : (current.shiftReport || this._defaultShiftReport())
@@ -351,6 +368,26 @@ class ConfigStore {
       }
     } catch (err) {
       console.error('[ConfigStore] Erro ao marcar shiftDispatchedKeys:', err);
+    }
+  }
+
+  getShiftLastDispatchAt() {
+    try {
+      const hist = this.getHistory();
+      const ts = Number(hist.shiftLastDispatchAt || 0);
+      return Number.isFinite(ts) && ts > 0 ? ts : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  setShiftLastDispatchAt(timestampMs = Date.now()) {
+    try {
+      const hist = this.getHistory();
+      hist.shiftLastDispatchAt = Number(timestampMs) || Date.now();
+      fs.writeFileSync(this._historyFile, JSON.stringify(hist, null, 2), 'utf8');
+    } catch (err) {
+      console.error('[ConfigStore] Erro ao gravar shiftLastDispatchAt:', err);
     }
   }
 }

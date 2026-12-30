@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
+const { ShiftDynamicScheduler } = require('./ShiftDynamicScheduler');
 const {
   applyNonEmergencyExclusion,
   collectTeamOrdersMap,
@@ -37,11 +38,16 @@ class ShiftTeamsReporter {
     this._lastIncidenciasByPolo = new Map();
     this._auditHistory = [];
     this._ticking = false;
+    this._dynamicScheduler = new ShiftDynamicScheduler(this, configStore, this._openview);
   }
 
-  getAuditHistory() {
-    return this._auditHistory;
+  async getDynamicStatus(polos, forceRefresh = false) {
+    const cfg = this._store.getConfig();
+    const targetPolos = Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']);
+    return this._dynamicScheduler.evaluateGlobal(targetPolos, cfg, { forceRefresh });
   }
+
+  getAuditHistory() { return this._auditHistory; }
 
   _pushAuditEntry(entry) {
     if (!entry) return;
@@ -51,9 +57,7 @@ class ShiftTeamsReporter {
 
   _loadPolosConfig() {
     try {
-      if (fs.existsSync(this._polosPath)) {
-        return JSON.parse(fs.readFileSync(this._polosPath, 'utf8'));
-      }
+      if (fs.existsSync(this._polosPath)) return JSON.parse(fs.readFileSync(this._polosPath, 'utf8'));
     } catch (err) {
       console.warn('[ShiftTeamsReporter] Erro ao carregar polos.json:', err.message);
     }
@@ -68,19 +72,14 @@ class ShiftTeamsReporter {
 
   _getAllExtraTags(poloObj) {
     const tags = new Set();
-    if (poloObj && poloObj.extraTeamTags && typeof poloObj.extraTeamTags === 'object') {
-      Object.values(poloObj.extraTeamTags).forEach((t) => {
-        if (t) tags.add(String(t).trim().toUpperCase());
-      });
-    }
+    const addTags = (obj) => {
+      if (obj && obj.extraTeamTags && typeof obj.extraTeamTags === 'object') {
+        Object.values(obj.extraTeamTags).forEach((t) => { if (t) tags.add(String(t).trim().toUpperCase()); });
+      }
+    };
+    addTags(poloObj);
     if (tags.size === 0 && this._polosConfig && Array.isArray(this._polosConfig.polos)) {
-      this._polosConfig.polos.forEach((p) => {
-        if (p && p.extraTeamTags && typeof p.extraTeamTags === 'object') {
-          Object.values(p.extraTeamTags).forEach((t) => {
-            if (t) tags.add(String(t).trim().toUpperCase());
-          });
-        }
-      });
+      this._polosConfig.polos.forEach(addTags);
     }
     return [...tags];
   }
@@ -519,6 +518,7 @@ class ShiftTeamsReporter {
       res = await this._whatsapp.sendMessage(groupName, report.messageText, mentions);
     }
     if (res && res.success) {
+      if (typeof this._store.setShiftLastDispatchAt === 'function') this._store.setShiftLastDispatchAt(Date.now());
       if (report.audit) {
         report.audit.status = `ENVIADO (${groupName})`;
         this._pushAuditEntry(report.audit);
@@ -555,8 +555,6 @@ class ShiftTeamsReporter {
       if (!sr.enabled) return;
 
       const schedules = Array.isArray(sr.schedules) ? sr.schedules : [];
-      if (schedules.length === 0) return;
-
       const now = new Date();
       const todayKey = getTodayKey(now);
       const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -581,6 +579,8 @@ class ShiftTeamsReporter {
           }
         }
       }
+
+      await this._dynamicScheduler.tickDynamic(polos, cfg);
     } catch (err) {
       this._store.addLog('ERROR', `[Equipes em Turno] Erro no agendador: ${err.message}`);
     } finally {

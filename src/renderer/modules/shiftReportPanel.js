@@ -1,3 +1,10 @@
+const {
+  buildDynamicModeHtml,
+  readDynamicModeFromDom,
+  populateDynamicModeDom,
+  bindDynamicSectionEvents
+} = require('./shiftDynamicSection');
+
 function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   let localSchedules = [];
   let localForecasts = {};
@@ -85,6 +92,8 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             </table>
           </div>
         </div>
+
+        ${buildDynamicModeHtml()}
 
         <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
           <div style="margin-bottom: 10px;">
@@ -282,7 +291,8 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       groupName,
       mentions,
       schedules: localSchedules,
-      forecasts: localForecasts
+      forecasts: localForecasts,
+      dynamicMode: readDynamicModeFromDom()
     };
 
     const res = await ipcRenderer.invoke('save-config', state.currentConfig);
@@ -492,6 +502,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   function bindStaticEvents() {
     document.getElementById('btnSaveShiftReport')?.addEventListener('click', () => saveShiftReportConfig(false));
     document.getElementById('btnRefreshShiftAuditLog')?.addEventListener('click', () => refreshAuditLog());
+    bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, escapeHtml });
 
     document.getElementById('btnAddShiftSlot')?.addEventListener('click', () => {
       collectSchedulesFromDom();
@@ -546,6 +557,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
       ? sr.schedules.map((s) => ({ ...s }))
       : getDefaultSchedules();
     localForecasts = sr.forecasts ? JSON.parse(JSON.stringify(sr.forecasts)) : {};
+    populateDynamicModeDom(sr.dynamicMode);
 
     renderSchedulesTable();
     renderForecastsTable();
