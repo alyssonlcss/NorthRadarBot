@@ -13,7 +13,7 @@ function buildDynamicModeHtml() {
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
         <div>
           <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('zap', 15)} Envio Dinâmico por Índice Global (Contingência)</h4>
-          <span class="sub-hint">Índice Global = Incidências ativas sem data fim ÷ Total de equipes em turno (Emergenciais + Extras), somando todos os polos monitorados. Os horários fixos continuam ativos.</span>
+          <span class="sub-hint">Índice Global = Incidências ativas sem data fim ÷ Total de equipes em turno (Emergenciais + Extras), somando todos os polos monitorados. Durante a contingência, os horários programados fixos são desativados automaticamente e voltam ao normal ao encerrar.</span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
@@ -67,7 +67,72 @@ function populateDynamicModeDom(dynamicMode) {
   if (in1) in1.value = String(Number.isFinite(Number(dyn.threshold1h)) ? dyn.threshold1h : 5.0);
 }
 
+function renderSchedulesContingencyState(status, escapeHtml) {
+  const banner = document.getElementById('shiftSchedulesContingencyBanner');
+  const badge = document.getElementById('shiftSchedulesContingencyBadge');
+  const tableWrap = document.getElementById('shiftSchedulesTableWrap');
+
+  const paused = Boolean(status && (status.fixedSchedulesPaused || status.mode === 'every_3h' || status.mode === 'every_1h'));
+  if (!paused) {
+    if (banner) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+    }
+    if (badge) {
+      badge.style.display = 'none';
+      badge.innerHTML = '';
+    }
+    if (tableWrap) {
+      tableWrap.style.opacity = '';
+      tableWrap.style.borderColor = '';
+    }
+    return;
+  }
+
+  const color = status.mode === 'every_1h' ? '#ef4444' : '#f59e0b';
+  const ratioStr = Number(status.ratio || 0).toFixed(2).replace('.', ',');
+  const modeLabel = escapeHtml(status.modeLabel || 'Contingência');
+
+  if (badge) {
+    badge.style.display = 'inline-flex';
+    badge.innerHTML = `
+      <span style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:${color}22; color:${color}; border:1px solid ${color}66; margin-left:8px;">
+        ${icon('pauseCircle', 12)} Desativado (Contingência)
+      </span>
+    `;
+  }
+
+  if (banner) {
+    banner.style.display = 'flex';
+    banner.style.alignItems = 'flex-start';
+    banner.style.gap = '10px';
+    banner.style.padding = '10px 12px';
+    banner.style.borderRadius = '8px';
+    banner.style.background = `${color}18`;
+    banner.style.border = `1px solid ${color}66`;
+    banner.style.color = color === '#ef4444' ? '#fecaca' : '#fde68a';
+    banner.style.fontSize = '12px';
+    banner.innerHTML = `
+      <span style="flex-shrink:0; margin-top:1px; color:${color};">${icon('pauseCircle', 16)}</span>
+      <div>
+        <div style="font-weight:700; margin-bottom:2px; color:${color};">
+          Horários programados desativados automaticamente — ${modeLabel}
+        </div>
+        <div>
+          Por conta da contingência ativa (Índice Global <strong>${ratioStr}</strong>), os disparos automáticos nos horários abaixo estão temporariamente desativados. Assim que sair da contingência, a programação normal volta automaticamente.
+        </div>
+      </div>
+    `;
+  }
+
+  if (tableWrap) {
+    tableWrap.style.opacity = '0.72';
+    tableWrap.style.borderColor = `${color}66`;
+  }
+}
+
 function renderDynamicStatus(status, escapeHtml) {
+  renderSchedulesContingencyState(status, escapeHtml);
   const box = document.getElementById('shiftDynamicStatusBox');
   if (!box) return;
   if (!status) {
@@ -106,6 +171,18 @@ function renderDynamicStatus(status, escapeHtml) {
     ${poloBreakdown ? `<div class="sub-hint" style="margin-bottom:2px;">Polos: ${poloBreakdown}</div>` : ''}
     <div class="sub-hint">${dispatchInfo}</div>
   `;
+}
+
+async function refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml, forceRefresh = false }) {
+  try {
+    const res = await ipcRenderer.invoke('shift-report-dynamic-status', {
+      polos: getSelectedPolos(),
+      forceRefresh: Boolean(forceRefresh)
+    });
+    if (res && res.ok && res.status) {
+      renderDynamicStatus(res.status, escapeHtml);
+    }
+  } catch (_) {}
 }
 
 function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, refreshAuditLog, escapeHtml }) {
@@ -170,6 +247,8 @@ module.exports = {
   buildDynamicModeHtml,
   readDynamicModeFromDom,
   populateDynamicModeDom,
+  renderSchedulesContingencyState,
   renderDynamicStatus,
+  refreshDynamicStatus,
   bindDynamicSectionEvents
 };

@@ -419,6 +419,7 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
       document.querySelectorAll('.routing-panel').forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(`rulePanel-${targetPanelKey}`)?.classList.add('active');
+      document.dispatchEvent(new CustomEvent('rule-panel-opened', { detail: { panel: targetPanelKey } }));
     });
   });
 

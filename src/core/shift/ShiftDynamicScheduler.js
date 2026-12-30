@@ -6,11 +6,11 @@
  *
  * Regras de disparo dinâmico da Regra 9:
  * - Normal (índice <= threshold3h, padrão 4,0): apenas horários programados fixos.
- * - Contingência 3h (índice > threshold3h e < threshold1h): disparos extras a cada 3h a partir do último envio.
- * - Contingência 1h (índice >= threshold1h, padrão 5,0): disparos extras a cada 1h a partir do último envio.
+ * - Contingência 3h (índice > threshold3h e < threshold1h): disparos a cada 3h a partir do último envio.
+ * - Contingência 1h (índice >= threshold1h, padrão 5,0): disparos a cada 1h a partir do último envio.
  *
- * Os horários fixos programados (com previsão do próximo turno) continuam ativos normalmente
- * e também atualizam o timestamp do último envio.
+ * Durante a contingência (3h ou 1h), os horários fixos programados são pausados automaticamente
+ * e retomam a programação normal assim que o índice retorna ao modo normal.
  */
 
 const { isSourceGloballyEnabled } = require('../config/DataSourcesConfig');
@@ -174,6 +174,40 @@ class ShiftDynamicScheduler {
     return this._lastStatus;
   }
 
+  isInContingency(cfg) {
+    const sr = (cfg && cfg.shiftReport) || {};
+    const dynCfg = normalizeDynamicConfig(sr.dynamicMode);
+    if (!dynCfg.enabled) return false;
+    const st = this._lastStatus;
+    return Boolean(st && (st.mode === 'every_3h' || st.mode === 'every_1h'));
+  }
+
+  _isStatusFreshForConfig(targetPolos, dynCfg, maxAgeMs) {
+    const st = this._lastStatus;
+    if (!st) return false;
+    const sameConfig = (
+      st.enabled === dynCfg.enabled &&
+      st.threshold3h === dynCfg.threshold3h &&
+      st.threshold1h === dynCfg.threshold1h &&
+      Array.isArray(st.polos) &&
+      st.polos.length === targetPolos.length &&
+      st.polos.every((p, i) => p === targetPolos[i])
+    );
+    return sameConfig && (Date.now() - this._lastEvalAt < maxAgeMs);
+  }
+
+  async getStatusForUi(polos, cfg, forceRefresh = false) {
+    const targetPolos = (Array.isArray(polos) && polos.length > 0)
+      ? polos.map((p) => String(p).trim().toUpperCase()).filter(Boolean)
+      : ['ATLANTICO'];
+    const sr = (cfg && cfg.shiftReport) || {};
+    const dynCfg = normalizeDynamicConfig(sr.dynamicMode);
+    if (!forceRefresh && this._isStatusFreshForConfig(targetPolos, dynCfg, 2 * 60 * 1000)) {
+      return this._lastStatus;
+    }
+    return this.evaluateGlobal(targetPolos, cfg, { forceRefresh });
+  }
+
   async _getIncidenciasForPolo(polo, cfg, forceRefresh = false) {
     const pKey = String(polo || '').trim().toUpperCase();
     const cached = this._reporter && this._reporter._lastIncidenciasByPolo
@@ -252,6 +286,7 @@ class ShiftDynamicScheduler {
       ? lastDispatchAt + (modeInfo.intervalMinutes * 60 * 1000)
       : null;
 
+    const isContingency = modeInfo.mode === 'every_3h' || modeInfo.mode === 'every_1h';
     const now = Date.now();
     this._lastEvalAt = now;
     this._lastStatus = {
@@ -267,6 +302,8 @@ class ShiftDynamicScheduler {
       threshold1h: dynCfg.threshold1h,
       mode: modeInfo.mode,
       modeLabel: modeInfo.label,
+      isContingency,
+      fixedSchedulesPaused: isContingency,
       intervalMinutes: modeInfo.intervalMinutes,
       lastDispatchAt: lastDispatchAt || null,
       lastDispatchAtLabel: lastDispatchAt ? formatDateTimeBr(new Date(lastDispatchAt)) : null,
@@ -280,29 +317,51 @@ class ShiftDynamicScheduler {
   async tickDynamic(polos, cfg) {
     const sr = (cfg && cfg.shiftReport) || {};
     const dynCfg = normalizeDynamicConfig(sr.dynamicMode);
-    if (!dynCfg.enabled) return;
-
-    // Evita consultar fontes a cada 30s; reavalia no máximo a cada ciclo (mín. 2 min)
-    const minEvalIntervalMs = Math.max(2, Number(cfg.cycleMinutes || 3)) * 60 * 1000;
-    if (Date.now() - this._lastEvalAt < minEvalIntervalMs) return;
-
-    const status = await this.evaluateGlobal(polos, cfg, { forceRefresh: false });
-
-    if (this._lastLoggedMode !== status.mode) {
-      this._lastLoggedMode = status.mode;
-      const ratioStr = status.ratio.toFixed(2).replace('.', ',');
-      this._store.addLog(
-        'INFO',
-        `📊 [Equipes em Turno • Dinâmico] Modo: ${status.modeLabel} | Índice Global: ${ratioStr} (${status.totalActiveIncidences} incidências ativas sem data fim ÷ ${status.totalTeamsOnShift} equipes em turno).`
-      );
+    if (!dynCfg.enabled) {
+      if (this._lastLoggedMode && this._lastLoggedMode !== 'disabled') {
+        this._lastLoggedMode = 'disabled';
+        this._store.addLog('INFO', '📊 [Equipes em Turno • Dinâmico] Envio dinâmico desativado — horários programados fixos ativos.');
+      }
+      return { inContingency: false, status: this._lastStatus };
     }
 
-    if (!status.intervalMinutes) return;
+    // Evita consultar fontes a cada 30s; reavalia no máximo a cada ciclo (mín. 2 min) ou se config/polos mudaram
+    const targetPolos = (Array.isArray(polos) && polos.length > 0)
+      ? polos.map((p) => String(p).trim().toUpperCase()).filter(Boolean)
+      : ['ATLANTICO'];
+    const minEvalIntervalMs = Math.max(2, Number(cfg.cycleMinutes || 3)) * 60 * 1000;
+    const prevMode = this._lastLoggedMode;
+    let status = this._lastStatus;
+    const needsEval = !this._isStatusFreshForConfig(targetPolos, dynCfg, minEvalIntervalMs);
+
+    if (needsEval) {
+      status = await this.evaluateGlobal(polos, cfg, { forceRefresh: false });
+
+      if (this._lastLoggedMode !== status.mode) {
+        this._lastLoggedMode = status.mode;
+        const ratioStr = status.ratio.toFixed(2).replace('.', ',');
+        const schedNote = status.fixedSchedulesPaused
+          ? ' Horários programados fixos pausados automaticamente durante a contingência.'
+          : (prevMode === 'every_3h' || prevMode === 'every_1h')
+            ? ' Contingência encerrada; programação normal dos horários fixos retomada.'
+            : '';
+        this._store.addLog(
+          'INFO',
+          `📊 [Equipes em Turno • Dinâmico] Modo: ${status.modeLabel} | Índice Global: ${ratioStr} (${status.totalActiveIncidences} incidências ativas sem data fim ÷ ${status.totalTeamsOnShift} equipes em turno).${schedNote}`
+        );
+      }
+    }
+
+    if (!status || !status.intervalMinutes) {
+      return { inContingency: false, status };
+    }
 
     const now = Date.now();
     const intervalMs = status.intervalMinutes * 60 * 1000;
     const lastDispatchAt = status.lastDispatchAt || 0;
-    if (lastDispatchAt > 0 && (now - lastDispatchAt) < intervalMs) return;
+    if (lastDispatchAt > 0 && (now - lastDispatchAt) < intervalMs) {
+      return { inContingency: true, status };
+    }
 
     const ratioStr = status.ratio.toFixed(2).replace('.', ',');
     const freqLabel = status.intervalMinutes === 60 ? '1h/1h' : '3h/3h';
@@ -342,6 +401,8 @@ class ShiftDynamicScheduler {
         this._lastStatus.nextDispatchAtLabel = formatDateTimeBr(new Date(doneTs + intervalMs));
       }
     }
+
+    return { inContingency: true, status: this._lastStatus || status };
   }
 
   async sendTestDispatch(polos, cfg) {

@@ -43,7 +43,7 @@ class ShiftTeamsReporter {
 
   async getDynamicStatus(polos, forceRefresh = false) {
     const cfg = this._store.getConfig();
-    return this._dynamicScheduler.evaluateGlobal(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg, { forceRefresh });
+    return this._dynamicScheduler.getStatusForUi(Array.isArray(polos) && polos.length > 0 ? polos : (cfg.polos || ['ATLANTICO']), cfg, forceRefresh);
   }
 
   async sendDynamicTest(polos) {
@@ -551,6 +551,10 @@ class ShiftTeamsReporter {
       const nowMin = now.getHours() * 60 + now.getMinutes();
       const polos = (Array.isArray(cfg.polos) && cfg.polos.length > 0) ? cfg.polos : ['ATLANTICO'];
 
+      // Avalia/executa primeiro o modo dinâmico: em contingência, horários fixos ficam pausados automaticamente
+      const dynResult = await this._dynamicScheduler.tickDynamic(polos, cfg);
+      if (dynResult && dynResult.inContingency) return;
+
       for (const sched of schedules) {
         if (!sched || !sched.time) continue;
         const targetMin = parseTimeToMinutes(sched.time);
@@ -570,8 +574,6 @@ class ShiftTeamsReporter {
           }
         }
       }
-
-      await this._dynamicScheduler.tickDynamic(polos, cfg);
     } catch (err) {
       this._store.addLog('ERROR', `[Equipes em Turno] Erro no agendador: ${err.message}`);
     } finally {

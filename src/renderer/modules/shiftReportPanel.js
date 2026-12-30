@@ -2,6 +2,7 @@ const {
   buildDynamicModeHtml,
   readDynamicModeFromDom,
   populateDynamicModeDom,
+  refreshDynamicStatus,
   bindDynamicSectionEvents
 } = require('./shiftDynamicSection');
 const { icon } = require('./uiIcons');
@@ -69,7 +70,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
             <div>
-              <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('clock', 15)} Envios Agendados por Dia</h4>
+              <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('clock', 15)} Envios Agendados por Dia <span id="shiftSchedulesContingencyBadge" style="display: none;"></span></h4>
               <span class="sub-hint">Defina quantas vezes ao dia será enviado, o horário de cada disparo e se inclui previsão do próximo turno</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -79,7 +80,9 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             </div>
           </div>
 
-          <div class="table-container">
+          <div id="shiftSchedulesContingencyBanner" style="display: none; margin-bottom: 10px;"></div>
+
+          <div id="shiftSchedulesTableWrap" class="table-container">
             <table class="data-table">
               <thead>
                 <tr>
@@ -302,6 +305,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     if (res && res.config) state.currentConfig = res.config;
 
     if (!silent) {
+      refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml, forceRefresh: false });
       const btn = document.getElementById('btnSaveShiftReport');
       if (btn) {
         const orig = btn.innerHTML;
@@ -544,6 +548,12 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
         renderForecastsTable();
       });
     });
+
+    document.addEventListener('rule-panel-opened', (ev) => {
+      if (ev && ev.detail && ev.detail.panel === 'shiftReport') {
+        refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml, forceRefresh: false });
+      }
+    });
   }
 
   function populate(config) {
@@ -565,6 +575,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     renderSchedulesTable();
     renderForecastsTable();
     refreshAuditLog();
+    refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml, forceRefresh: false });
     isRendered = true;
   }
 
