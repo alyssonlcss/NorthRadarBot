@@ -34,6 +34,13 @@ const SOURCE_META = [
     desc: 'Tabela de deslocamentos com todas as ordens e equipes em turno. Substitui EquipesBrCE quando desativado.'
   },
   {
+    key: 'openbt',
+    iconName: 'users',
+    name: 'Painel BT (Equipes em Turno)',
+    shortName: 'Painel BT',
+    desc: 'Recursos ativos em turno via /api/painel/recursos (Microsoft SSO), filtrados pelo lead (3 letras) do polo.'
+  },
+  {
     key: 'sde',
     iconName: 'zap',
     name: 'SDE Detalhe & Manobras',
@@ -51,7 +58,7 @@ const RULE_SOURCE_MOUNTS = [
   { ruleKey: 'sla2Recurso', panelId: 'rulePanel-sla2Recurso', allowed: ['openview', 'equipesBrCe', 'm300'] },
   { ruleKey: 'faltaDespacho', panelId: 'rulePanel-faltaDespacho', allowed: ['openview', 'equipesBrCe', 'm300'] },
   { ruleKey: 'estagnacaoEquipe', panelId: 'rulePanel-estagnacaoEquipe', allowed: ['openview', 'equipesBrCe', 'm300'] },
-  { ruleKey: 'shiftReport', panelId: 'rulePanel-shiftReport', allowed: ['openview', 'equipesBrCe', 'm300'] },
+  { ruleKey: 'shiftReport', panelId: 'rulePanel-shiftReport', allowed: ['openview', 'equipesBrCe', 'm300', 'openbt'] },
   { ruleKey: 'criticalInquiry', panelId: 'view-critical', allowed: ['openview', 'equipesBrCe', 'm300', 'sde'] }
 ];
 

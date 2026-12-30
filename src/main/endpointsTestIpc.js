@@ -54,6 +54,7 @@ function registerEndpointsTestIpc(ipcMain, getDeps) {
       authClient,
       equipesBrCeAuthClient,
       openviewClient,
+      openbtClient,
       equipesBrCeClient,
       spotfireScraper,
       alertDaemon
@@ -286,6 +287,30 @@ function registerEndpointsTestIpc(ipcMain, getDeps) {
             data: merged
           };
         }
+      }
+
+      if (source === 'openbt') {
+        requireEnabled('openbt', 'Painel BT (Equipes em Turno)');
+        if (!openbtClient || !openbtClient.isConfigured()) {
+          throw new Error('OPENBT_API_URL não configurada no .env.');
+        }
+        const reporter = alertDaemon && alertDaemon.getShiftReporter();
+        const poloObj = reporter && typeof reporter._getPoloConfig === 'function' ? reporter._getPoloConfig(cleanPolo) : null;
+        const btRes = await openbtClient.getRecursosForPolo(poloObj, { forceRefresh: true });
+        const filtered = cleanEquipe
+          ? btRes.items.filter((i) => String(i.team || '').includes(cleanEquipe))
+          : btRes.items;
+        return {
+          ok: true,
+          source,
+          statusCode: 200,
+          statusText: 'OK',
+          endpoint: `${openbtClient._auth.getBaseUrl()}/api/painel/recursos?departamentos= (filtrado por lead do polo ${cleanPolo})`,
+          elapsedMs: Date.now() - t0,
+          summary: `HTTP 200 | ${filtered.length} equipe(s) do polo ${cleanPolo} em turno (de ${btRes.totalState} no estado)`,
+          count: filtered.length,
+          data: filtered
+        };
       }
 
       if (source === 'm300') {

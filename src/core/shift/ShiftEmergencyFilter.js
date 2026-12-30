@@ -216,23 +216,26 @@ function buildShiftAuditEntry({
   status = 'OK',
   basesMap,
   ordersByTeam,
+  sourcesByTeam = null,
   removedNonEmerg = [],
   extraTeamTags = null,
   abbreviateTeamType = null
 }) {
   const getOrders = (team) => (ordersByTeam && ordersByTeam.get(team)) || [];
+  const getSources = (team) => (sourcesByTeam && sourcesByTeam.has(team)) ? [...sourcesByTeam.get(team)] : [];
   const bases = [];
   for (const bucket of (basesMap ? basesMap.values() : [])) {
     bases.push({
       baseName: bucket.baseName,
-      emgPropria: [...bucket.emergencyPropria].sort().map((t) => ({ team: t, orders: getOrders(t) })),
-      emgParceira: [...bucket.emergencyParceira].sort().map((t) => ({ team: t, orders: getOrders(t) })),
+      emgPropria: [...bucket.emergencyPropria].sort().map((t) => ({ team: t, orders: getOrders(t), sources: getSources(t) })),
+      emgParceira: [...bucket.emergencyParceira].sort().map((t) => ({ team: t, orders: getOrders(t), sources: getSources(t) })),
       extras: [...bucket.extrasActive.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([t, rawType]) => ({
           team: t,
           tipo: typeof abbreviateTeamType === 'function' ? abbreviateTeamType(rawType, t, extraTeamTags) : (rawType || 'Extra'),
-          orders: getOrders(t)
+          orders: getOrders(t),
+          sources: getSources(t)
         }))
     });
   }

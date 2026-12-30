@@ -4,6 +4,7 @@ const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 const { ShiftDynamicScheduler } = require('./ShiftDynamicScheduler');
 const { isScheduleExpired } = require('./ShiftScheduleValidity');
+const { mergeOpenbtIntoBases } = require('../data/OpenbtRecursosClient');
 const {
   applyNonEmergencyExclusion,
   collectTeamOrdersMap,
@@ -33,6 +34,7 @@ class ShiftTeamsReporter {
     this._spotfire = spotfireScraper;
     this._whatsapp = whatsappClient;
     this._openview = openviewClient || null;
+    this._openbt = null;
     this._polosPath = polosFilePath || path.resolve(__dirname, '../../../polos.json');
     this._polosConfig = this._loadPolosConfig();
     this._lastM300ByPolo = new Map();
@@ -41,6 +43,8 @@ class ShiftTeamsReporter {
     this._ticking = false;
     this._dynamicScheduler = new ShiftDynamicScheduler(this, configStore, this._openview);
   }
+
+  setOpenbtClient(client) { this._openbt = client || null; }
 
   async getDynamicStatus(polos, forceRefresh = false) {
     const cfg = this._store.getConfig();
@@ -214,6 +218,7 @@ class ShiftTeamsReporter {
     const useOpenview = ruleUsesSource(cfg, 'shiftReport', 'openview');
     const useEb = ruleUsesSource(cfg, 'shiftReport', 'equipesBrCe');
     const useM300 = ruleUsesSource(cfg, 'shiftReport', 'm300');
+    const useOpenbt = ruleUsesSource(cfg, 'shiftReport', 'openbt');
 
     let openviewJornadas = options.openviewJornadas || null;
     if (!openviewJornadas && useOpenview && this._openview && typeof this._openview.getJornadasAbertas === 'function') {
@@ -287,32 +292,30 @@ class ShiftTeamsReporter {
     }
 
     const seenTeams = new Set();
-    for (const v of ebData.items) {
-      if (!v || !v.Team) continue;
-      // Ignora viaturas explicitamente fora de turno sem incidente ativo
-      const hasActiveInc = Boolean(v.HasIncident) || Boolean(v.Incident) || (Array.isArray(v.Incidents) && v.Incidents.length > 0);
-      if (v.OutOfShift === true && !hasActiveInc) continue;
-      const cls = this._classifyTeam(v.Team, v.Filial, poloObj, extraTags, keywords);
-      if (!cls || seenTeams.has(cls.team)) continue;
-      seenTeams.add(cls.team);
+    const sourcesByTeam = new Map();
+    const addTeamSource = (t, src) => { if (!sourcesByTeam.has(t)) sourcesByTeam.set(t, new Set()); sourcesByTeam.get(t).add(src); };
 
-      const bucket = basesMap.get(cls.baseName);
-      if (!bucket) continue;
-
-      if (cls.category === 'emergency') {
-        if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
-        else bucket.emergencyParceira.add(cls.team);
-      } else if (dailyOrderedSet.has(cls.team) || v._hasExtraOrder || hasActiveInc) {
-        bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
+    if (useEb && merged && Array.isArray(merged.items)) {
+      for (const v of merged.items) {
+        if (!v || !v.Team) continue;
+        const hasActiveInc = Boolean(v.HasIncident || v.Incident || (Array.isArray(v.Incidents) && v.Incidents.length > 0));
+        if (v.OutOfShift === true && !hasActiveInc) continue;
+        const cls = this._classifyTeam(v.Team, v.Filial, poloObj, extraTags, keywords);
+        const bucket = cls && basesMap.get(cls.baseName);
+        if (!bucket) continue;
+        const qualifies = cls.category === 'emergency' || dailyOrderedSet.has(cls.team) || v._hasExtraOrder || hasActiveInc;
+        if (!qualifies) continue;
+        addTeamSource(cls.team, 'EquipesBrCE');
+        if (seenTeams.has(cls.team)) continue;
+        seenTeams.add(cls.team);
+        if (cls.category === 'emergency') (cls.ownership === 'propria' ? bucket.emergencyPropria : bucket.emergencyParceira).add(cls.team);
+        else bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
       }
     }
 
-    // Quando Produtividade M300 está ativa, alimenta diretamente do bloco `emTurno`
-    // de getEquipesComOrdens() (separado por base via polos.json, SEM mexer na previsão manual).
     const finishedM300Set = new Set(
       (m300Merged && Array.isArray(m300Merged.turnoFinalizado) ? m300Merged.turnoFinalizado : [])
-        .map((e) => String((e && (e.Equipe || e.equipe)) || '').trim().toUpperCase())
-        .filter(Boolean)
+        .map((e) => String((e && (e.Equipe || e.equipe)) || '').trim().toUpperCase()).filter(Boolean)
     );
 
     if (useM300 && m300Merged && Array.isArray(m300Merged.emTurno)) {
@@ -320,66 +323,57 @@ class ShiftTeamsReporter {
         const eqName = String((eq && (eq.Equipe || eq.equipe)) || '').trim();
         if (!eqName || eqName === '-' || eqName === '—') continue;
         const cls = this._classifyTeam(eqName, (eq && eq.Base) || '', poloObj, extraTags, keywords);
-        if (!cls || seenTeams.has(cls.team)) continue;
-        seenTeams.add(cls.team);
-
-        const bucket = basesMap.get(cls.baseName);
+        const bucket = cls && basesMap.get(cls.baseName);
         if (!bucket) continue;
-
-        if (cls.category === 'emergency') {
-          if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
-          else bucket.emergencyParceira.add(cls.team);
-        } else {
-          // Toda equipe extra presente em m300Merged.emTurno está efetivamente em turno agora
-          const rawType = String((eq && (eq['Tipo Equipe'] || eq.tipoEquipe || eq.TipoEquipe)) || '').trim() || m300TypeByTeam.get(cls.team) || '';
-          bucket.extrasActive.set(cls.team, rawType);
-        }
+        addTeamSource(cls.team, 'Produtividade M300');
+        if (seenTeams.has(cls.team)) continue;
+        seenTeams.add(cls.team);
+        if (cls.category === 'emergency') (cls.ownership === 'propria' ? bucket.emergencyPropria : bucket.emergencyParceira).add(cls.team);
+        else bucket.extrasActive.set(cls.team, String((eq && (eq['Tipo Equipe'] || eq.tipoEquipe || eq.TipoEquipe)) || '').trim() || m300TypeByTeam.get(cls.team) || '');
       }
     } else if (useM300 && Array.isArray(m300Rows)) {
       for (const row of m300Rows) {
         const eqName = String((row && (row.equipe || row.team || row.Equipe)) || '').trim();
-        if (!eqName || eqName === '-' || eqName === '—') continue;
-        if (row && row.emTrabalho === false) continue;
+        if (!eqName || eqName === '-' || eqName === '—' || (row && row.emTrabalho === false)) continue;
         const cls = this._classifyTeam(eqName, (row && row.filial) || '', poloObj, extraTags, keywords);
-        if (!cls || seenTeams.has(cls.team)) continue;
+        const bucket = cls && basesMap.get(cls.baseName);
+        if (!bucket || (cls.category !== 'emergency' && !dailyOrderedSet.has(cls.team) && !(row && row.ordem))) continue;
+        addTeamSource(cls.team, 'Produtividade M300');
+        if (seenTeams.has(cls.team)) continue;
         seenTeams.add(cls.team);
-
-        const bucket = basesMap.get(cls.baseName);
-        if (!bucket) continue;
-
-        if (cls.category === 'emergency') {
-          if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
-          else bucket.emergencyParceira.add(cls.team);
-        } else if (dailyOrderedSet.has(cls.team) || (row && row.ordem)) {
-          bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
-        }
+        if (cls.category === 'emergency') (cls.ownership === 'propria' ? bucket.emergencyPropria : bucket.emergencyParceira).add(cls.team);
+        else bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
       }
     }
 
     // 2. Complementa / faz merge com Openview jornadas-abertas (quando ativo na Regra 9)
-    const openviewItens = (useOpenview && openviewJornadas && Array.isArray(openviewJornadas.itens))
-      ? openviewJornadas.itens
-      : [];
+    const openviewItens = (useOpenview && openviewJornadas && Array.isArray(openviewJornadas.itens)) ? openviewJornadas.itens : [];
     for (const item of openviewItens) {
       const eqName = String((item && item.nome) || '').trim();
       if (!eqName || eqName === '-' || eqName === '—') continue;
       const estado = String((item && item.estado) || '').trim().toUpperCase();
       if (estado && estado !== 'ABERTO') continue;
-
       const cls = this._classifyTeam(eqName, (item && (item.terceirizada || item.sucursal)) || '', poloObj, extraTags, keywords);
-      if (!cls || seenTeams.has(cls.team)) continue;
-      seenTeams.add(cls.team);
-
-      const bucket = basesMap.get(cls.baseName);
+      const bucket = cls && basesMap.get(cls.baseName);
       if (!bucket) continue;
+      addTeamSource(cls.team, 'Openview');
+      if (seenTeams.has(cls.team)) continue;
+      seenTeams.add(cls.team);
+      if (cls.category === 'emergency') (cls.ownership === 'propria' ? bucket.emergencyPropria : bucket.emergencyParceira).add(cls.team);
+      else bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || String((item && (item.veiculo || item.setor)) || '').trim());
+    }
 
-      if (cls.category === 'emergency') {
-        if (cls.ownership === 'propria') bucket.emergencyPropria.add(cls.team);
-        else bucket.emergencyParceira.add(cls.team);
-      } else {
-        const rawType = m300TypeByTeam.get(cls.team) || String((item && (item.veiculo || item.setor)) || '').trim();
-        bucket.extrasActive.set(cls.team, rawType);
-      }
+    // 3. Complementa com Painel BT (filtrado pelo lead de 3 letras do polo; presença = em turno)
+    let openbtItems = options.openbtItems || null;
+    if (!openbtItems && useOpenbt && this._openbt && this._openbt.isConfigured()) {
+      const btRes = await this._openbt.getRecursosForPolo(poloObj, { forceRefresh: false }).catch((err) => {
+        this._store.addLog('WARN', `[Equipes em Turno] Falha ao consultar Painel BT (${polo}): ${err.message}`);
+        return null;
+      });
+      openbtItems = btRes && Array.isArray(btRes.items) ? btRes.items : [];
+    }
+    if (useOpenbt && Array.isArray(openbtItems) && openbtItems.length > 0) {
+      mergeOpenbtIntoBases(openbtItems, { basesMap, seenTeams, m300TypeByTeam, addTeamSource, classifyTeam: (n, f) => this._classifyTeam(n, f, poloObj, extraTags, keywords) });
     }
 
     // Só complementa com dailyOrderedSet quando NÃO estamos usando exclusivamente o M300 em tempo real
@@ -392,6 +386,7 @@ class ShiftTeamsReporter {
         const bucket = basesMap.get(cls.baseName);
         if (bucket) {
           bucket.extrasActive.set(cls.team, m300TypeByTeam.get(cls.team) || '');
+          addTeamSource(cls.team, 'EquipesBrCE (Diário)');
           seenTeams.add(cls.team);
         }
       }
@@ -458,6 +453,7 @@ class ShiftTeamsReporter {
       mode: options.auditMode || 'PRÉVIA',
       basesMap,
       ordersByTeam,
+      sourcesByTeam,
       removedNonEmerg,
       extraTeamTags: poloObj && poloObj.extraTeamTags,
       abbreviateTeamType

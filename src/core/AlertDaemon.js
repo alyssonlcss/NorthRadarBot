@@ -5,7 +5,7 @@ const ShiftTeamsReporter = require('./shift/ShiftTeamsReporter');
 const { ruleUsesSource, isSourceGloballyEnabled } = require('./config/DataSourcesConfig');
 
 class AlertDaemon extends EventEmitter {
-  constructor(configStore, openviewClient, spotfireScraper, equipesBrCeClient, rulesEngine, routingResolver, whatsappClient, sdeClient) {
+  constructor(configStore, openviewClient, spotfireScraper, equipesBrCeClient, rulesEngine, routingResolver, whatsappClient, sdeClient, openbtClient) {
     super();
     this._store = configStore;
     this._openview = openviewClient;
@@ -23,6 +23,7 @@ class AlertDaemon extends EventEmitter {
       sdeClient: this._sdeClient
     });
     this._shiftReporter = new ShiftTeamsReporter(configStore, equipesBrCeClient, spotfireScraper, whatsappClient, openviewClient);
+    if (openbtClient) this._shiftReporter.setOpenbtClient(openbtClient);
     this._timer = null;
     this._shiftTimer = null;
     this._isRunning = false;

@@ -104,6 +104,15 @@ const ENDPOINT_DEFINITIONS = [
     meta: 'Mescla Painel Acompanhamento + Deslocamentos por "Equipe" adicionando ordens[] em cada equipe (método usado nas regras).',
     searchPlaceholder: 'Pesquisar (equipe, ordem, Base DAP, Status Desloc, Em Trabalho...)',
     paramsHtml: ''
+  },
+  {
+    source: 'openbt',
+    iconName: 'users',
+    title: '10. Painel BT — Recursos em Turno (Filtrado por Lead)',
+    defaultUrl: 'GET {OPENBT_API_URL}/api/painel/recursos?departamentos=',
+    meta: 'Retorna equipes em turno via Microsoft SSO filtradas pelo lead (3 primeiras letras) das bases do polo selecionado.',
+    searchPlaceholder: 'Pesquisar equipe, lead, estado, tipo...',
+    paramsHtml: ''
   }
 ];
 

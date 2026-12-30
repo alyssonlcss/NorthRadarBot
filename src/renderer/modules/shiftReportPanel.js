@@ -339,7 +339,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const ordersStr = Array.isArray(item.orders) && item.orders.length > 0
       ? ` <span style="color:#94a3b8;">[${item.orders.map((o) => escapeHtml(o)).join(', ')}]</span>`
       : ' <span style="color:#64748b;">[sem ordem]</span>';
-    return `<span style="display:inline-block; background:rgba(30,41,59,0.85); border:1px solid var(--border); border-radius:6px; padding:2px 7px; margin:2px 4px 2px 0; font-size:11.5px; user-select:text; -webkit-user-select:text; cursor:text;"><strong>${escapeHtml(item.team)}</strong>${typeLabel}${ordersStr}</span>`;
+    const sourcesStr = Array.isArray(item.sources) && item.sources.length > 0
+      ? `Fontes: ${item.sources.join(', ')}`
+      : 'Fontes: não registradas';
+    return `<span title="${escapeHtml(sourcesStr)}" style="display:inline-block; background:rgba(30,41,59,0.85); border:1px solid var(--border); border-radius:6px; padding:2px 7px; margin:2px 4px 2px 0; font-size:11.5px; user-select:text; -webkit-user-select:text; cursor:help;"><strong>${escapeHtml(item.team)}</strong>${typeLabel}${ordersStr}</span>`;
   }
 
   function buildAuditPlainText(entry) {

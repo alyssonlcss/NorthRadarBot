@@ -6,7 +6,9 @@ const fs = require('fs');
 const ConfigStore = require('../core/storage/ConfigStore');
 const OpenviewAuthClient = require('../core/auth/OpenviewAuthClient');
 const EquipesBrCeAuthClient = require('../core/auth/EquipesBrCeAuthClient');
+const OpenbtAuthClient = require('../core/auth/OpenbtAuthClient');
 const OpenviewApiClient = require('../core/data/OpenviewApiClient');
+const { OpenbtRecursosClient } = require('../core/data/OpenbtRecursosClient');
 const SpotfireScraper = require('../core/data/SpotfireScraper');
 const EquipesBrCeClient = require('../core/data/EquipesBrCeClient');
 const RoutingResolver = require('../core/diagnosis/RoutingResolver');
@@ -19,7 +21,9 @@ let tray = null;
 let configStore = null;
 let authClient = null;
 let equipesBrCeAuthClient = null;
+let openbtAuthClient = null;
 let openviewClient = null;
+let openbtClient = null;
 let spotfireScraper = null;
 let equipesBrCeClient = null;
 let routingResolver = null;
@@ -51,7 +55,9 @@ function initServices() {
   configStore = new ConfigStore();
   authClient = new OpenviewAuthClient(configStore);
   equipesBrCeAuthClient = new EquipesBrCeAuthClient(configStore);
+  openbtAuthClient = new OpenbtAuthClient(configStore);
   openviewClient = new OpenviewApiClient(authClient, configStore);
+  openbtClient = new OpenbtRecursosClient(openbtAuthClient, configStore);
   spotfireScraper = new SpotfireScraper(configStore);
   equipesBrCeClient = new EquipesBrCeClient(equipesBrCeAuthClient);
   routingResolver = new RoutingResolver(configStore);
@@ -64,7 +70,9 @@ function initServices() {
     equipesBrCeClient,
     rulesEngine,
     routingResolver,
-    whatsappClient
+    whatsappClient,
+    null,
+    openbtClient
   );
 
   // Notificações do Windows em novos alertas
@@ -290,6 +298,7 @@ require('./endpointsTestIpc').registerEndpointsTestIpc(ipcMain, () => ({
   authClient,
   equipesBrCeAuthClient,
   openviewClient,
+  openbtClient,
   equipesBrCeClient,
   spotfireScraper,
   alertDaemon

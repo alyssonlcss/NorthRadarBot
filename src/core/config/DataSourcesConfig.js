@@ -3,12 +3,13 @@
  * e helpers de resolução (toggle global vs. fontes selecionadas por regra).
  */
 
-const SOURCE_KEYS = ['openview', 'equipesBrCe', 'm300', 'sde'];
+const SOURCE_KEYS = ['openview', 'equipesBrCe', 'm300', 'openbt', 'sde'];
 
 const DEFAULT_SOURCES_ENABLED = {
   openview: true,
   equipesBrCe: true,
   m300: true,
+  openbt: true,
   sde: true
 };
 
@@ -21,7 +22,7 @@ const DEFAULT_SOURCES_BY_RULE = {
   sla2Recurso: ['openview', 'equipesBrCe', 'm300'],
   faltaDespacho: ['openview', 'equipesBrCe', 'm300'],
   estagnacaoEquipe: ['openview', 'equipesBrCe', 'm300'],
-  shiftReport: ['openview', 'm300'],
+  shiftReport: ['openview', 'm300', 'openbt'],
   criticalInquiry: ['openview', 'equipesBrCe', 'm300', 'sde']
 };
 
@@ -59,9 +60,14 @@ function normalizeSourcesConfig(raw) {
 
   const byRule = {};
   const rawByRule = (raw.byRule && typeof raw.byRule === 'object') ? raw.byRule : {};
+  const isFirstOpenbtMigration = rawEnabled.openbt === undefined;
   for (const ruleKey of Object.keys(DEFAULT_SOURCES_BY_RULE)) {
     if (Array.isArray(rawByRule[ruleKey])) {
-      byRule[ruleKey] = [...new Set(rawByRule[ruleKey].filter((s) => SOURCE_KEYS.includes(s)))];
+      const list = rawByRule[ruleKey].filter((s) => SOURCE_KEYS.includes(s));
+      if (isFirstOpenbtMigration && ruleKey === 'shiftReport' && !list.includes('openbt')) {
+        list.push('openbt');
+      }
+      byRule[ruleKey] = [...new Set(list)];
     } else {
       byRule[ruleKey] = [...def.byRule[ruleKey]];
     }
