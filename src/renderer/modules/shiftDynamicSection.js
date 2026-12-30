@@ -15,13 +15,28 @@ function buildDynamicModeHtml() {
           <h4 class="heading-with-icon" style="margin: 0 0 2px 0;">${icon('zap', 15)} Envio Dinâmico por Índice Global (Contingência)</h4>
           <span class="sub-hint">Índice Global = Incidências ativas sem data fim ÷ Total de equipes em turno (Emergenciais + Extras), somando todos os polos monitorados. Durante a contingência, os horários programados fixos são desativados automaticamente e voltam ao normal ao encerrar.</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <button type="button" class="btn-secondary" id="btnRefreshShiftDynamic">${icon('refresh', 14)} Calcular Índice Agora</button>
-          <div id="shiftDynTargetToggle" role="group" aria-label="Destino do teste dinâmico" style="display: inline-flex; align-items: center; background: var(--bg-panel, #0f172a); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px;">
-            <button type="button" class="shift-dyn-target-btn" data-target="test" data-active="1" title="Enviar teste para o Grupo de Teste" style="border: none; border-radius: 6px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: #2563eb; color: #fff;">Teste</button>
-            <button type="button" class="shift-dyn-target-btn" data-target="main" data-active="0" title="Enviar teste para o Grupo Principal" style="border: none; border-radius: 6px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; background: transparent; color: #94a3b8;">Principal</button>
+          <div id="shiftDynInfinitySend" class="infinity-send-btn" data-side="test" role="group" aria-label="Disparar envio dinâmico (Teste ou Principal)">
+            <svg class="infinity-send-svg" viewBox="0 0 80 34" aria-hidden="true">
+              <defs>
+                <linearGradient id="infGradTest" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#2563eb" />
+                  <stop offset="100%" stop-color="#0ea5e9" />
+                </linearGradient>
+                <linearGradient id="infGradMain" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#059669" />
+                  <stop offset="100%" stop-color="#10b981" />
+                </linearGradient>
+              </defs>
+              <path class="infinity-fill-left" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 Z" />
+              <path class="infinity-fill-right" d="M 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
+              <path class="infinity-send-track" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
+              <path class="infinity-send-loop" d="M 40 17 C 34 8, 27 2.5, 18.5 2.5 C 9.5 2.5, 3 8.8, 3 17 C 3 25.2, 9.5 31.5, 18.5 31.5 C 27 31.5, 34 26, 40 17 C 46 8, 53 2.5, 61.5 2.5 C 70.5 2.5, 77 8.8, 77 17 C 77 25.2, 70.5 31.5, 61.5 31.5 C 53 31.5, 46 26, 40 17 Z" />
+            </svg>
+            <button type="button" class="infinity-send-half" data-target="test" title="Testar envio dinâmico no Grupo de Teste" aria-label="Testar envio no Grupo de Teste">${icon('flask', 13)}</button>
+            <button type="button" class="infinity-send-half" data-target="main" title="Enviar agora no Grupo Principal (valendo)" aria-label="Enviar agora no Grupo Principal">${icon('send', 13)}</button>
           </div>
-          <button type="button" class="btn-primary" id="btnTestShiftDynamicSend" title="Dispara agora o envio dinâmico para o destino selecionado (Teste ou Principal)">${icon('send', 14)} Testar Envio Dinâmico</button>
         </div>
       </div>
 
@@ -189,27 +204,7 @@ async function refreshDynamicStatus({ ipcRenderer, getSelectedPolos, escapeHtml,
   } catch (_) {}
 }
 
-function getSelectedDynamicTestTarget() {
-  const activeBtn = document.querySelector('#shiftDynTargetToggle .shift-dyn-target-btn[data-active="1"]');
-  return activeBtn?.dataset?.target === 'main' ? 'main' : 'test';
-}
-
-function setSelectedDynamicTestTarget(target) {
-  const mode = target === 'main' ? 'main' : 'test';
-  document.querySelectorAll('#shiftDynTargetToggle .shift-dyn-target-btn').forEach((btn) => {
-    const isActive = btn.dataset.target === mode;
-    btn.dataset.active = isActive ? '1' : '0';
-    btn.style.background = isActive ? (mode === 'test' ? '#2563eb' : '#d97706') : 'transparent';
-    btn.style.color = isActive ? '#ffffff' : '#94a3b8';
-    btn.style.fontWeight = isActive ? '700' : '600';
-  });
-}
-
 function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftReportConfig, refreshAuditLog, escapeHtml }) {
-  document.querySelectorAll('#shiftDynTargetToggle .shift-dyn-target-btn').forEach((tBtn) => {
-    tBtn.addEventListener('click', () => setSelectedDynamicTestTarget(tBtn.dataset.target));
-  });
-
   const btn = document.getElementById('btnRefreshShiftDynamic');
   if (btn) {
     btn.addEventListener('click', async () => {
@@ -236,37 +231,54 @@ function bindDynamicSectionEvents({ ipcRenderer, getSelectedPolos, saveShiftRepo
     });
   }
 
-  const btnTest = document.getElementById('btnTestShiftDynamicSend');
-  if (btnTest) {
-    btnTest.addEventListener('click', async () => {
-      const box = document.getElementById('shiftDynamicStatusBox');
-      const targetMode = getSelectedDynamicTestTarget();
-      const targetLabel = targetMode === 'main' ? 'Grupo Principal' : 'Grupo de Teste';
-      const orig = btnTest.innerHTML;
-      btnTest.disabled = true;
-      btnTest.innerHTML = `${icon('loader', 14, 'spin')} Enviando...`;
-      if (box) box.innerHTML = `<span class="sub-hint">Gerando a tabela unificada e enviando para o ${targetLabel}...</span>`;
-      try {
-        await saveShiftReportConfig(true);
-        const res = await ipcRenderer.invoke('shift-report-dynamic-test-send', {
-          polos: getSelectedPolos(),
-          targetMode
-        });
-        if (res && res.status) {
-          renderDynamicStatus(res.status, escapeHtml);
+  const infWrap = document.getElementById('shiftDynInfinitySend');
+  if (infWrap) {
+    const halves = infWrap.querySelectorAll('.infinity-send-half');
+    let isSending = false;
+
+    halves.forEach((halfBtn) => {
+      halfBtn.addEventListener('mouseenter', () => {
+        if (!isSending) infWrap.dataset.side = halfBtn.dataset.target === 'main' ? 'main' : 'test';
+      });
+
+      halfBtn.addEventListener('click', async () => {
+        if (isSending) return;
+        const targetMode = halfBtn.dataset.target === 'main' ? 'main' : 'test';
+        const targetLabel = targetMode === 'main' ? 'Grupo Principal' : 'Grupo de Teste';
+        const box = document.getElementById('shiftDynamicStatusBox');
+        const origHtml = halfBtn.innerHTML;
+
+        isSending = true;
+        infWrap.dataset.side = targetMode;
+        infWrap.classList.add('is-sending');
+        halves.forEach((h) => { h.disabled = true; });
+        halfBtn.innerHTML = `${icon('loader', 13, 'spin')}`;
+        if (box) box.innerHTML = `<span class="sub-hint">Gerando a tabela unificada e enviando para o ${targetLabel}...</span>`;
+
+        try {
+          await saveShiftReportConfig(true);
+          const res = await ipcRenderer.invoke('shift-report-dynamic-test-send', {
+            polos: getSelectedPolos(),
+            targetMode
+          });
+          if (res && res.status) {
+            renderDynamicStatus(res.status, escapeHtml);
+          }
+          if (box) {
+            const destText = res && res.targetGroup ? ` [${escapeHtml(res.targetGroup)}]` : '';
+            const banner = res && res.ok
+              ? `<div class="heading-with-icon" style="margin-top:6px; color:#6ee7b7; font-weight:700;">${icon('checkCircle', 13)} Enviado com sucesso para${destText}!</div>`
+              : `<div class="heading-with-icon" style="margin-top:6px; color:#fda4af; font-weight:700;">${icon('xCircle', 13)} ${escapeHtml((res && res.error) || 'Falha no envio de teste')}</div>`;
+            box.insertAdjacentHTML('beforeend', banner);
+          }
+        } finally {
+          isSending = false;
+          infWrap.classList.remove('is-sending');
+          halfBtn.innerHTML = origHtml;
+          halves.forEach((h) => { h.disabled = false; });
+          if (typeof refreshAuditLog === 'function') await refreshAuditLog();
         }
-        if (box) {
-          const destText = res && res.targetGroup ? ` [${escapeHtml(res.targetGroup)}]` : '';
-          const banner = res && res.ok
-            ? `<div class="heading-with-icon" style="margin-top:6px; color:#6ee7b7; font-weight:700;">${icon('checkCircle', 13)} Teste enviado com sucesso para${destText}!</div>`
-            : `<div class="heading-with-icon" style="margin-top:6px; color:#fda4af; font-weight:700;">${icon('xCircle', 13)} ${escapeHtml((res && res.error) || 'Falha no envio de teste')}</div>`;
-          box.insertAdjacentHTML('beforeend', banner);
-        }
-      } finally {
-        btnTest.disabled = false;
-        btnTest.innerHTML = orig;
-        if (typeof refreshAuditLog === 'function') await refreshAuditLog();
-      }
+      });
     });
   }
 }

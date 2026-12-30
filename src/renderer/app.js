@@ -5,6 +5,7 @@ const { initRoutingPanel } = require('./modules/routingPanel');
 const { initShiftReportPanel } = require('./modules/shiftReportPanel');
 const { initSourcesConfigPanel } = require('./modules/sourcesConfigPanel');
 const { icon, hydrateStaticIcons } = require('./modules/uiIcons');
+const { buildInfinityPair, bindInfinityHover } = require('./modules/infinityButtons');
 
 const state = {
   currentConfig: {},
@@ -111,6 +112,17 @@ function setupCoreListeners() {
     }
   });
 
+  const logsSlot = document.getElementById('consoleLogsActionsSlot');
+  if (logsSlot) {
+    logsSlot.innerHTML = buildInfinityPair({
+      uid: 'console_logs',
+      left: { id: 'btnCopyLogs', icon: 'copy', color: 'blue', title: 'Copiar todos os logs' },
+      right: { id: 'btnClearLogs', icon: 'trash', color: 'red', title: 'Limpar tela do console' },
+      ariaLabel: 'Ações dos logs de execução'
+    });
+    bindInfinityHover(logsSlot);
+  }
+
   const btnCopyLogs = document.getElementById('btnCopyLogs');
   btnCopyLogs?.addEventListener('click', async () => {
     const logs = state.currentHistory.logs || [];
@@ -130,8 +142,8 @@ function setupCoreListeners() {
       document.body.removeChild(ta);
     }
     const orig = btnCopyLogs.innerHTML;
-    btnCopyLogs.innerHTML = `${icon('check', 14)} Copiado com Sucesso!`;
-    setTimeout(() => { btnCopyLogs.innerHTML = orig; }, 2000);
+    btnCopyLogs.innerHTML = icon('check', 13);
+    setTimeout(() => { btnCopyLogs.innerHTML = orig; }, 1800);
   });
 
   document.getElementById('btnClearLogs')?.addEventListener('click', async () => {

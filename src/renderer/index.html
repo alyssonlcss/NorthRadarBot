@@ -6,6 +6,7 @@
   <title>NorthRadarBot — Central Autônoma de Alertas</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="panels.css">
+  <link rel="stylesheet" href="infinity.css">
 </head>
 <body>
   <div class="app-container">
@@ -560,7 +561,7 @@
                         <th>Vínculo / Empresa</th>
                         <th>Grupo Destino</th>
                         <th>Quem Marcar</th>
-                        <th style="width: 80px; text-align: center;">Ações</th>
+                        <th style="width: 96px; text-align: center;">Ações</th>
                       </tr>
                     </thead>
                     <tbody id="routesTableBody">
@@ -591,10 +592,7 @@
               <h3>Logs de Execução em Tempo Real</h3>
               <span class="sub-hint">Histórico completo de varredura, consultas e disparos</span>
             </div>
-            <div style="display: flex; gap: 8px;">
-              <button type="button" class="btn-action" id="btnCopyLogs" title="Copiar todos os registros para a área de transferência"><i data-icon="copy" data-size="14"></i> Copiar Todos os Logs</button>
-              <button type="button" class="btn-secondary" id="btnClearLogs" title="Limpar visualização do console"><i data-icon="trash" data-size="14"></i> Limpar Tela</button>
-            </div>
+            <div id="consoleLogsActionsSlot" style="display: flex; align-items: center; gap: 8px;"></div>
           </div>
           <div class="console-box" id="consoleBox">
             <div class="console-empty">Aguardando primeiros registros de log...</div>

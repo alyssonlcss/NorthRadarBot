@@ -1,4 +1,5 @@
 const { icon } = require('./uiIcons');
+const { buildInfinityPair, bindInfinityHover, setInfinityPairSide } = require('./infinityButtons');
 
 const ENDPOINT_DEFINITIONS = [
   {
@@ -122,8 +123,12 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
           </div>
           <div class="endpoint-actions">
             <span class="endpoint-status-pill idle" id="epStatus_${ep.source}">Aguardando</span>
-            <button type="button" class="btn-action btn-run-endpoint" data-source="${ep.source}">${icon('play', 12)} Enviar</button>
-            <button type="button" class="btn-secondary btn-icon-only btn-copy-endpoint" data-source="${ep.source}" title="Copiar retorno JSON">${icon('copy', 13)}</button>
+            ${buildInfinityPair({
+              uid: `ep_act_${ep.source}`,
+              left: { icon: 'play', color: 'green', className: 'btn-run-endpoint', title: 'Enviar requisição', attrs: `data-source="${ep.source}"` },
+              right: { icon: 'copy', color: 'blue', className: 'btn-copy-endpoint', title: 'Copiar retorno JSON', attrs: `data-source="${ep.source}"` },
+              ariaLabel: 'Enviar ou copiar retorno'
+            })}
           </div>
         </div>
         ${ep.paramsHtml}
@@ -131,12 +136,18 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
         <div class="endpoint-search-bar">
           <input type="text" class="form-input endpoint-search-input" id="epSearch_${ep.source}" data-source="${ep.source}" placeholder="${ep.searchPlaceholder}" />
           <span class="endpoint-search-count" id="epSearchCount_${ep.source}"></span>
-          <button type="button" class="btn-action endpoint-search-nav" data-source="${ep.source}" data-dir="-1" title="Ocorrência anterior">▲</button>
-          <button type="button" class="btn-action endpoint-search-nav" data-source="${ep.source}" data-dir="1" title="Próxima ocorrência">▼</button>
+          ${buildInfinityPair({
+            uid: `ep_nav_${ep.source}`,
+            extraClass: 'compact',
+            left: { icon: 'chevronUp', color: 'blue', className: 'endpoint-search-nav', title: 'Ocorrência anterior', attrs: `data-source="${ep.source}" data-dir="-1"` },
+            right: { icon: 'chevronDown', color: 'indigo', className: 'endpoint-search-nav', title: 'Próxima ocorrência', attrs: `data-source="${ep.source}" data-dir="1"` },
+            ariaLabel: 'Navegar ocorrências'
+          })}
         </div>
         <pre class="endpoint-output" id="epOut_${ep.source}">// Retorno aparecerá aqui...</pre>
       </div>
     `).join('');
+    bindInfinityHover(gridEl);
   }
 
   // Sub-abas dentro de Logs | Tests
@@ -222,6 +233,8 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
     const urlEl = document.getElementById(`epUrl_${sourceKey}`);
     const outEl = document.getElementById(`epOut_${sourceKey}`);
     const runBtn = document.querySelector(`.btn-run-endpoint[data-source="${sourceKey}"]`);
+    const runWrap = runBtn?.closest('.infinity-pair-btn');
+    const runOrigHtml = runBtn ? runBtn.innerHTML : '';
 
     const globalPolo = document.getElementById('testParamPolo')?.value || 'ATLANTICO';
     const globalEquipe = (document.getElementById('testParamEquipe')?.value || '').trim();
@@ -248,7 +261,14 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       statusEl.className = 'endpoint-status-pill loading';
       statusEl.innerHTML = `${icon('loader', 11, 'spin')} Enviando...`;
     }
-    if (runBtn) runBtn.disabled = true;
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.innerHTML = icon('loader', 13, 'spin');
+    }
+    if (runWrap) {
+      setInfinityPairSide(runWrap, 'left');
+      runWrap.classList.add('is-sending');
+    }
 
     try {
       const res = await ipcRenderer.invoke('test-endpoint', { source: sourceKey, polo, equipe, ordem });
@@ -272,7 +292,11 @@ function initEndpointsTestPanel({ ipcRenderer, escapeHtml }) {
       if (metaEl) metaEl.textContent = `Falha: ${err.message}`;
       if (outEl) outEl.textContent = JSON.stringify({ error: err.message }, null, 2);
     } finally {
-      if (runBtn) runBtn.disabled = false;
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.innerHTML = runOrigHtml;
+      }
+      if (runWrap) runWrap.classList.remove('is-sending');
     }
   }
 

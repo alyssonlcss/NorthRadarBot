@@ -1,0 +1,56 @@
+/* Estilos genéricos do componente reutilizável de Botão Infinito Duplo */
+.infinity-pair-btn {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 80px;
+  height: 34px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.infinity-pair-btn.compact {
+  width: 72px;
+  height: 30px;
+}
+
+.infinity-pair-fill {
+  opacity: 0.62;
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+.infinity-pair-btn[data-side="left"] .infinity-pair-fill-left {
+  opacity: 1;
+  filter: drop-shadow(0 2px 7px var(--inf-left-glow, rgba(56, 189, 248, 0.5)));
+}
+
+.infinity-pair-btn[data-side="right"] .infinity-pair-fill-right {
+  opacity: 1;
+  filter: drop-shadow(0 2px 7px var(--inf-right-glow, rgba(16, 185, 129, 0.5)));
+}
+
+.infinity-pair-loop {
+  fill: none;
+  stroke: var(--inf-loop-stroke, #38bdf8);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-dasharray: 24 176;
+  animation: infinityFlow 2.8s linear infinite;
+  opacity: 0.95;
+  transition: stroke 0.25s ease;
+}
+
+.infinity-pair-btn.is-sending .infinity-pair-loop {
+  animation-duration: 0.9s;
+  opacity: 1;
+}
+
+.infinity-pair-half[data-pair-side="left"] { padding-right: 3px; }
+.infinity-pair-half[data-pair-side="right"] { padding-left: 3px; }
+
+.infinity-pair-btn[data-side="left"] .infinity-pair-half[data-pair-side="left"],
+.infinity-pair-btn[data-side="right"] .infinity-pair-half[data-pair-side="right"] {
+  color: #ffffff;
+  transform: scale(1.06);
+}

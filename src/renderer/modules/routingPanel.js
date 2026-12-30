@@ -1,4 +1,5 @@
 const { icon } = require('./uiIcons');
+const { buildInfinityPair, bindInfinityHover } = require('./infinityButtons');
 
 function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
   let editingRouteIndex = null;
@@ -250,14 +251,17 @@ function initRoutingPanel({ ipcRenderer, state, escapeHtml, renderMetrics }) {
           <td>${escapeHtml(r.groupName || 'Grupo Padrão')}</td>
           <td>${escapeHtml(r.mentions || 'Nenhum')}</td>
           <td style="white-space: nowrap; text-align: center;">
-            <div class="shift-slot-actions" style="justify-content: center;">
-              <button type="button" class="btn-secondary btn-icon-only" onclick="editRoute(${idx})" title="Editar Regra">${icon('edit', 14)}</button>
-              <button type="button" class="btn-danger btn-icon-only" onclick="deleteRoute(${idx})" title="Excluir Regra">${icon('trash', 14)}</button>
-            </div>
+            ${buildInfinityPair({
+              uid: `route_${idx}`,
+              left: { icon: 'edit', color: 'blue', title: 'Editar Regra', attrs: `onclick="editRoute(${idx})"` },
+              right: { icon: 'trash', color: 'red', title: 'Excluir Regra', attrs: `onclick="deleteRoute(${idx})"` },
+              ariaLabel: 'Ações da regra'
+            })}
           </td>
         </tr>
       `;
     }).join('');
+    bindInfinityHover(tbody);
   }
 
   async function saveSelectedPolos(showFeedback = true) {

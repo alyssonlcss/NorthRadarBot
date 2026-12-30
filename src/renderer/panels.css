@@ -541,3 +541,45 @@
 
 .rule-source-chip.globally-off { opacity: 0.48; cursor: not-allowed; border-style: dashed; }
 .rule-source-chip em { font-style: normal; font-size: 10.5px; color: #fda4af; }
+
+/* Botão Infinito (Teste | Principal) da Regra 9 */
+.infinity-send-btn { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; align-items: center; width: 80px; height: 34px; user-select: none; }
+.infinity-send-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.infinity-fill-left { fill: url(#infGradTest); opacity: 0.62; transition: opacity 0.25s ease, filter 0.25s ease; }
+.infinity-fill-right { fill: url(#infGradMain); opacity: 0.62; transition: opacity 0.25s ease, filter 0.25s ease; }
+.infinity-send-btn[data-side="test"] .infinity-fill-left { opacity: 1; filter: drop-shadow(0 2px 7px rgba(56, 189, 248, 0.5)); }
+.infinity-send-btn[data-side="main"] .infinity-fill-right { opacity: 1; filter: drop-shadow(0 2px 7px rgba(16, 185, 129, 0.5)); }
+.infinity-send-track { fill: none; stroke: rgba(255, 255, 255, 0.24); stroke-width: 1.25; }
+.infinity-send-loop { fill: none; stroke: #38bdf8; stroke-width: 1.9; stroke-linecap: round; stroke-dasharray: 24 176; animation: infinityFlow 2.8s linear infinite; opacity: 0.95; transition: stroke 0.25s ease; }
+.infinity-send-btn[data-side="main"] .infinity-send-loop { stroke: #34d399; }
+.infinity-send-btn.is-sending .infinity-send-loop { animation-duration: 0.9s; opacity: 1; }
+@keyframes infinityFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -200; } }
+.infinity-send-half {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  height: 100%; border: none; background: transparent; color: rgba(255, 255, 255, 0.88);
+  cursor: pointer; transition: color 0.2s ease, transform 0.15s ease; padding: 0;
+}
+.infinity-send-half[data-target="test"] { padding-right: 3px; }
+.infinity-send-half[data-target="main"] { padding-left: 3px; }
+.infinity-send-half[data-target="main"] svg { transform: translate(-0.5px, 0.5px); }
+.infinity-send-btn[data-side="test"] .infinity-send-half[data-target="test"],
+.infinity-send-btn[data-side="main"] .infinity-send-half[data-target="main"] { color: #ffffff; transform: scale(1.06); }
+.infinity-send-half:disabled { cursor: wait; opacity: 0.75; }
+
+/* Botão Infinito Triplo (Prévia | Enviar | Excluir) nos Agendamentos da Regra 9 */
+.tri-infinity-btn { position: relative; display: inline-grid; grid-template-columns: 38px 40px 38px; align-items: center; width: 116px; height: 34px; user-select: none; }
+.tri-infinity-btn .tri-fill { opacity: 0.62; transition: opacity 0.25s ease, filter 0.25s ease; }
+.tri-infinity-btn[data-side="preview"] .tri-fill-preview { opacity: 1; filter: drop-shadow(0 2px 7px rgba(56, 189, 248, 0.5)); }
+.tri-infinity-btn[data-side="send"] .tri-fill-send { opacity: 1; filter: drop-shadow(0 2px 7px rgba(16, 185, 129, 0.5)); }
+.tri-infinity-btn[data-side="delete"] .tri-fill-delete { opacity: 1; filter: drop-shadow(0 2px 7px rgba(248, 113, 113, 0.5)); }
+.tri-infinity-loop { fill: none; stroke: #38bdf8; stroke-width: 1.9; stroke-linecap: round; stroke-dasharray: 28 272; animation: triInfinityFlow 3.4s linear infinite; opacity: 0.95; transition: stroke 0.25s ease; }
+.tri-infinity-btn[data-side="send"] .tri-infinity-loop { stroke: #34d399; }
+.tri-infinity-btn[data-side="delete"] .tri-infinity-loop { stroke: #f87171; }
+.tri-infinity-btn.is-sending .tri-infinity-loop { animation-duration: 1.0s; opacity: 1; }
+@keyframes triInfinityFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -300; } }
+.tri-infinity-half[data-side-key="preview"] { padding-right: 3px; }
+.tri-infinity-half[data-side-key="send"] svg { transform: translate(-0.5px, 0.5px); }
+.tri-infinity-half[data-side-key="delete"] { padding-left: 3px; }
+.tri-infinity-btn[data-side="preview"] .tri-infinity-half[data-side-key="preview"],
+.tri-infinity-btn[data-side="send"] .tri-infinity-half[data-side-key="send"],
+.tri-infinity-btn[data-side="delete"] .tri-infinity-half[data-side-key="delete"] { color: #ffffff; transform: scale(1.07); }
