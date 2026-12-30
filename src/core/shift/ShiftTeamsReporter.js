@@ -37,7 +37,7 @@ class ShiftTeamsReporter {
     this._polosConfig = this._loadPolosConfig();
     this._lastM300ByPolo = new Map();
     this._lastIncidenciasByPolo = new Map();
-    this._auditHistory = [];
+    this._auditHistory = (configStore && typeof configStore.getShiftAuditHistory === 'function') ? configStore.getShiftAuditHistory() : [];
     this._ticking = false;
     this._dynamicScheduler = new ShiftDynamicScheduler(this, configStore, this._openview);
   }
@@ -58,6 +58,7 @@ class ShiftTeamsReporter {
     if (!entry) return;
     this._auditHistory.unshift(entry);
     if (this._auditHistory.length > 20) this._auditHistory.length = 20;
+    if (this._store && typeof this._store.saveShiftAuditHistory === 'function') this._store.saveShiftAuditHistory(this._auditHistory);
   }
 
   _loadPolosConfig() {

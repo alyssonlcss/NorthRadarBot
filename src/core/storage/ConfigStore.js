@@ -392,6 +392,25 @@ class ConfigStore {
       console.error('[ConfigStore] Erro ao gravar shiftLastDispatchAt:', err);
     }
   }
+
+  getShiftAuditHistory() {
+    try {
+      const hist = this.getHistory();
+      return Array.isArray(hist.shiftAuditHistory) ? hist.shiftAuditHistory : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveShiftAuditHistory(entries = []) {
+    try {
+      const hist = this.getHistory();
+      hist.shiftAuditHistory = Array.isArray(entries) ? entries.slice(0, 20) : [];
+      fs.writeFileSync(this._historyFile, JSON.stringify(hist, null, 2), 'utf8');
+    } catch (err) {
+      console.error('[ConfigStore] Erro ao gravar shiftAuditHistory:', err);
+    }
+  }
 }
 
 module.exports = ConfigStore;

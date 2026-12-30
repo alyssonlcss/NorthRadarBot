@@ -146,7 +146,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
             <button type="button" id="btnRefreshShiftAuditLog" class="btn-secondary btn-sm">${icon('refresh', 13)} Atualizar Log</button>
           </div>
           <div id="shiftAuditLogContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; user-select: text; -webkit-user-select: text;">
-            <div class="sub-hint">Nenhum envio ou prévia registrada nesta sessão ainda.</div>
+            <div class="sub-hint">Nenhum envio ou prévia registrada ainda.</div>
           </div>
         </div>
       </div>
@@ -366,7 +366,7 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
     const box = document.getElementById('shiftAuditLogContainer');
     if (!box) return;
     if (!Array.isArray(entries) || entries.length === 0) {
-      box.innerHTML = '<div class="sub-hint">Nenhum envio ou prévia registrada nesta sessão ainda.</div>';
+      box.innerHTML = '<div class="sub-hint">Nenhum envio ou prévia registrada ainda.</div>';
       return;
     }
 
