@@ -3,6 +3,7 @@ const path = require('path');
 const { ruleUsesSource } = require('../config/DataSourcesConfig');
 const { renderShiftReportPng } = require('./ShiftTableImageRenderer');
 const { ShiftDynamicScheduler } = require('./ShiftDynamicScheduler');
+const { isScheduleExpired } = require('./ShiftScheduleValidity');
 const {
   applyNonEmergencyExclusion,
   collectTeamOrdersMap,
@@ -557,6 +558,7 @@ class ShiftTeamsReporter {
 
       for (const sched of schedules) {
         if (!sched || !sched.time) continue;
+        if (isScheduleExpired(sched, now)) continue;
         const targetMin = parseTimeToMinutes(sched.time);
         if (targetMin === null) continue;
         // Janela de disparo: minuto exato até +2 min (evita perder por pequeno atraso de timer)

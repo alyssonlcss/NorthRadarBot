@@ -5,6 +5,11 @@ const {
   refreshDynamicStatus,
   bindDynamicSectionEvents
 } = require('./shiftDynamicSection');
+const {
+  collectSchedulesFromDom: collectSchedulesFromDomHelper,
+  renderSchedulesTable: renderSchedulesTableHelper
+} = require('./shiftSchedulesSection');
+const { computeValidUntil } = require('../../core/shift/ShiftScheduleValidity');
 const { icon } = require('./uiIcons');
 
 function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
@@ -87,9 +92,10 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
               <thead>
                 <tr>
                   <th>Turno / Rótulo</th>
-                  <th style="width: 115px;">Horário</th>
-                  <th style="width: 190px;">Previsão Próximo Turno</th>
-                  <th style="width: 230px;">Ações</th>
+                  <th style="width: 110px;">Horário</th>
+                  <th style="width: 175px;">Previsão Próximo Turno</th>
+                  <th style="width: 155px;">Validade</th>
+                  <th style="width: 225px;">Ações</th>
                 </tr>
               </thead>
               <tbody id="shiftSchedulesBody"></tbody>
@@ -147,24 +153,8 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   }
 
   function collectSchedulesFromDom() {
-    const rows = document.querySelectorAll('#shiftSchedulesBody tr[data-idx]');
-    if (!rows.length) return localSchedules;
-    const out = [];
-    rows.forEach((tr, i) => {
-      const id = tr.dataset.id || `slot_${i + 1}`;
-      const label = tr.querySelector('.shift-label-input')?.value.trim() || `Envio ${i + 1}`;
-      const time = tr.querySelector('.shift-time-input')?.value.trim() || '10:00';
-      const forecastVal = tr.querySelector('.shift-forecast-select')?.value || '';
-      out.push({
-        id,
-        label,
-        time,
-        includeForecast: Boolean(forecastVal),
-        forecastShift: forecastVal
-      });
-    });
-    localSchedules = out;
-    return out;
+    localSchedules = collectSchedulesFromDomHelper(localSchedules);
+    return localSchedules;
   }
 
   function collectForecastsFromDom() {
@@ -184,55 +174,31 @@ function initShiftReportPanel({ ipcRenderer, state, escapeHtml }) {
   }
 
   function renderSchedulesTable() {
-    const tbody = document.getElementById('shiftSchedulesBody');
-    const countInp = document.getElementById('inputShiftCount');
-    if (!tbody) return;
-    if (countInp) countInp.value = String(localSchedules.length);
-
-    if (localSchedules.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Nenhum horário configurado. Clique em "+ Horário".</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = localSchedules.map((s, idx) => {
-      const fcVal = s.includeForecast && s.forecastShift ? String(s.forecastShift).toUpperCase() : '';
-      return `
-        <tr data-idx="${idx}" data-id="${escapeHtml(s.id || `slot_${idx + 1}`)}">
-          <td><input type="text" class="form-input shift-label-input" value="${escapeHtml(s.label || '')}" placeholder="Ex: Turno B (Manhã)" /></td>
-          <td><input type="time" class="form-input shift-time-input" value="${escapeHtml(s.time || '10:00')}" /></td>
-          <td>
-            <select class="form-input shift-forecast-select">
-              <option value="" ${fcVal === '' ? 'selected' : ''}>Sem previsão</option>
-              <option value="C" ${fcVal === 'C' ? 'selected' : ''}>+ Previsão Turno C</option>
-              <option value="D" ${fcVal === 'D' ? 'selected' : ''}>+ Previsão Turno D</option>
-            </select>
-          </td>
-          <td>
-            <div class="shift-slot-actions">
-              <button type="button" class="btn-secondary btn-shift-preview" data-idx="${idx}" title="Visualizar prévia">${icon('eye', 14)} Prévia</button>
-              <button type="button" class="btn-primary btn-shift-send" data-idx="${idx}" title="Enviar agora no WhatsApp">${icon('send', 14)} Enviar</button>
-              <button type="button" class="btn-danger btn-icon-only btn-shift-del" data-idx="${idx}" title="Remover horário">${icon('trash', 14)}</button>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    tbody.querySelectorAll('.btn-shift-del').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        collectSchedulesFromDom();
-        const idx = Number(btn.dataset.idx);
+    renderSchedulesTableHelper({
+      schedules: localSchedules,
+      escapeHtml,
+      onSyncFromDom: () => collectSchedulesFromDom(),
+      onDelete: (idx) => {
         localSchedules.splice(idx, 1);
         renderSchedulesTable();
-      });
-    });
-
-    tbody.querySelectorAll('.btn-shift-preview').forEach((btn) => {
-      btn.addEventListener('click', () => runPreviewForSlot(Number(btn.dataset.idx)));
-    });
-
-    tbody.querySelectorAll('.btn-shift-send').forEach((btn) => {
-      btn.addEventListener('click', () => runSendNowForSlot(Number(btn.dataset.idx), btn));
+      },
+      onPreview: (idx) => runPreviewForSlot(idx),
+      onSend: (idx, btn) => runSendNowForSlot(idx, btn),
+      onChangeValidity: (idx, days, validUntil) => {
+        if (localSchedules[idx]) {
+          localSchedules[idx].validityDays = days && days > 0 ? days : null;
+          localSchedules[idx].validUntil = validUntil;
+        }
+        renderSchedulesTable();
+      },
+      onRenew: (idx) => {
+        const item = localSchedules[idx];
+        if (!item) return;
+        const days = Number(item.validityDays || 15);
+        item.validityDays = days;
+        item.validUntil = computeValidUntil(days);
+        renderSchedulesTable();
+      }
     });
   }
 
